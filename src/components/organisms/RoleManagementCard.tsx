@@ -105,7 +105,7 @@ export const RoleManagementCard: React.FC = () => {
                 {ALL_FEATURES.map((feat) => {
                   const isChecked = selectedPerms.includes(feat.key);
                   return (
-                    <button
+                    <Button variant="plain"
                       key={feat.key}
                       type="button"
                       onClick={() => handleToggleNewPerm(feat.key)}
@@ -117,7 +117,7 @@ export const RoleManagementCard: React.FC = () => {
                     >
                       <span>{feat.label}</span>
                       {isChecked && <Check className="w-4 h-4 text-emerald-600" />}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -157,13 +157,13 @@ export const RoleManagementCard: React.FC = () => {
                   </div>
 
                   {!isAdmin && (
-                    <button
+                    <Button variant="plain"
                       onClick={() => deleteRole(role.id)}
                       className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                       title="Hapus Peran"
                     >
                       <Trash2 className="w-4 h-4" />
-                    </button>
+                    </Button>
                   )}
                 </div>
 
@@ -198,7 +198,7 @@ export const RoleManagementCard: React.FC = () => {
                           {isAdmin ? (
                             <span className="text-[10px] text-amber-700 font-bold">Penuh</span>
                           ) : (
-                            <button
+                            <Button variant="plain"
                               type="button"
                               onClick={() => togglePermission(role, feat.key)}
                               className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer ${
@@ -208,7 +208,7 @@ export const RoleManagementCard: React.FC = () => {
                               }`}
                             >
                               {hasAccess ? 'Aktif ✓' : 'Nonaktif'}
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>

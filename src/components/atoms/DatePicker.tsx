@@ -18,6 +18,7 @@ import {
 import { id as localeID } from 'date-fns/locale';
 
 export interface DatePickerProps {
+  id?: string;
   value?: Date | string;
   onChange?: (date: Date) => void;
   mode?: 'date' | 'month';
@@ -28,6 +29,7 @@ export interface DatePickerProps {
 }
 
 export const DatePicker: React.FC<DatePickerProps> = ({
+  id,
   value,
   onChange,
   mode = 'month',
@@ -103,7 +105,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     <div ref={containerRef} className={`relative ${iconOnly ? 'inline-block' : 'w-full'} ${className}`}>
       {/* Trigger Button */}
       <button
+        id={id}
         type="button"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
         title={`Filter Tanggal: ${formattedTitle}`}
         className={
@@ -229,7 +233,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               }}
               className="text-emerald-700 hover:underline cursor-pointer"
             >
-              Bulan Ini
+              {mode === 'date' ? 'Hari Ini' : 'Bulan Ini'}
             </button>
             <button
               type="button"

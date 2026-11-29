@@ -4,6 +4,7 @@ import { toast } from '@/stores/useToastStore';
 export interface PresensiItem {
   id: string;
   schedule_id?: string;
+  group_meeting_id?: string | null;
   teacher_id: string;
   teacher_name: string;
   teacher_photo?: string;
@@ -105,6 +106,7 @@ export function useCheckInMutation() {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['payroll'] });
       toast.success(data?.message || 'Check-In 1-Klik Berhasil!');
     },
     onError: (err: any) => {
@@ -141,6 +143,7 @@ export function useSubmitSessionLogMutation() {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['payroll'] });
       toast.success(data?.message || 'Laporan belajar berhasil disubmit! Status sesi menjadi Valid.');
     },
     onError: (err: any) => {
@@ -169,6 +172,7 @@ export function useManualVerifyMutation() {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['payroll'] });
       toast.info(data?.message || 'Sesi berhasil divalidasi manual oleh Admin!');
     },
     onError: (err: any) => {
@@ -232,6 +236,7 @@ export function useDeletePresensiMutation() {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['payroll'] });
       toast.error(data?.message || 'Rekod presensi berhasil dihapus.');
     },
     onError: (err: any) => {

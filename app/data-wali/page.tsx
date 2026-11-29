@@ -23,6 +23,7 @@ import {
 } from '@/hooks/queries/useWaliQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
+import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
@@ -185,24 +186,22 @@ export default function DataWaliPage() {
       cols.push({
         id: 'select',
         header: () => (
-          <input
-            type="checkbox"
+          <Checkbox
+            aria-label="Pilih semua baris"
             checked={waliList.length > 0 && selectedIds.length === waliList.length}
             onChange={() => toggleSelectAll(waliList)}
-            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
           />
         ),
         cell: ({ row }) => (
           <div onClick={(e) => e.stopPropagation()} className="flex items-center">
-            <input
-              type="checkbox"
+            <Checkbox
+              aria-label={`Pilih ${row.original.name}`}
               checked={selectedIds.includes(row.original.id)}
               onChange={(e) => {
                 e.stopPropagation();
                 toggleSelectOne(row.original.id);
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
             />
           </div>
         )

@@ -30,7 +30,7 @@ import { Select } from '@/components/atoms/Select';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { TimePicker } from '@/components/atoms/TimePicker';
 import { Skeleton } from '@/components/atoms/Skeleton';
-import { formatRupiah, formatWaUrl } from '@/utils/formatters';
+import { formatPendingHonorStatus, formatRupiah, formatWaUrl } from '@/utils/formatters';
 import { format } from 'date-fns';
 
 export default function DetailGuruPage() {
@@ -103,11 +103,11 @@ export default function DetailGuruPage() {
   const teacherSchedules = detailData?.schedules || [];
   const studentList = detailData?.students || [];
   const payroll = detailData?.payroll;
+  const honorEntries = detailData?.honor_entries || [];
 
-  const sessionRate = teacher?.session_rate || 85000;
-  const validAttendance = attendanceList.filter((a: any) => a.status === 'Valid' || a.status === 'ManualVerified');
-  const totalSessions = validAttendance.length;
-  const totalPayroll = totalSessions * sessionRate;
+  const totalSessions = payroll?.total_sessions ?? 0;
+  const totalPayroll = Number(payroll?.total_amount ?? 0);
+  const missingRates = payroll?.missing_rate_sessions ?? 0;
   const payrollStatus = payroll?.status || 'Draft';
 
   const handleAddJadwalSubmit = async (e: React.FormEvent) => {
@@ -164,13 +164,10 @@ export default function DetailGuruPage() {
     await deleteJadwalMutation.mutateAsync(id);
   };
 
-  const handlePayrollStatusChange = async (newStatus: 'Lunas' | 'Pending' | 'Draft') => {
-    await updatePayrollMutation.mutateAsync({
+  const handlePayrollStatusChange = (newStatus: 'Lunas' | 'Pending' | 'Draft') => {
+    updatePayrollMutation.mutate({
       teacher_id: teacherId,
       period_month: selectedMonth,
-      total_sessions: totalSessions,
-      rate_per_session: sessionRate,
-      total_amount: totalPayroll,
       status: newStatus
     });
   };
@@ -270,12 +267,7 @@ export default function DetailGuruPage() {
             </div>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-left sm:text-right space-y-1 w-full sm:w-56 shrink-0">
-            <span className="text-[10px] font-bold uppercase text-emerald-700 tracking-wider">Tarif Honorarium:</span>
-            <div className="text-base sm:text-lg font-bold text-emerald-900 font-mono">
-              {formatRupiah(sessionRate)} <span className="text-xs font-normal">/ Sesi</span>
-            </div>
-          </div>
+
         </div>
       </Card>
 
@@ -718,7 +710,7 @@ export default function DetailGuruPage() {
       {activeTab === 'payroll' && (
         <div className="space-y-6">
           {/* Admin / Staff Controls with Select Dropdown */}
-          {isAdminOrStaff && (
+          {isAdminOrStaff && payrollStatus !== 'Lunas' && (
             <Card className="p-4 bg-white border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-emerald-100 rounded-xl text-emerald-700">
@@ -733,7 +725,7 @@ export default function DetailGuruPage() {
               {/* Status Select Dropdown with Color Indicators */}
               <div className="w-full sm:w-64">
                 <Select
-                  options={payrollStatusOptions}
+                  options={payrollStatusOptions.filter((option) => missingRates === 0 || option.value !== 'Lunas')}
                   value={payrollStatus}
                   onChange={(val) => handlePayrollStatusChange(val as any)}
                   isSearchable={false}
@@ -747,14 +739,14 @@ export default function DetailGuruPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <Card variant="emerald" className="p-4 sm:p-5 space-y-1">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase text-emerald-800 tracking-wider">
-                Total Sesi ({selectedMonthLabel})
+                Sesi Masuk Rekap ({selectedMonthLabel})
               </span>
               <div className="text-xl sm:text-2xl font-bold text-emerald-950 font-mono">{totalSessions} Sesi</div>
             </Card>
 
             <Card variant="default" className="p-4 sm:p-5 space-y-1">
-              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-500 tracking-wider">Tarif Per Sesi</span>
-              <div className="text-xl sm:text-2xl font-bold text-slate-900 font-mono">{formatRupiah(sessionRate)}</div>
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase text-slate-500 tracking-wider">Sesi Valid Tanpa Tarif</span>
+              <div className="text-xl sm:text-2xl font-bold text-slate-900 font-mono">{missingRates}</div>
             </Card>
 
             <Card variant="amber" className="p-4 sm:p-5 space-y-1">
@@ -775,7 +767,7 @@ export default function DetailGuruPage() {
 
           <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
             <div className="p-3.5 sm:p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between font-bold text-xs text-slate-700">
-              <span>Rincian Honorarium</span>
+              <span>{payrollStatus === 'Lunas' ? 'Rincian Sesi Saat Ini' : 'Rincian Honorarium'}</span>
               <span className="text-emerald-700 font-mono text-[11px] sm:text-xs">{selectedMonthLabel}</span>
             </div>
             <div className="overflow-x-auto">
@@ -784,29 +776,31 @@ export default function DetailGuruPage() {
                   <tr className="bg-slate-50 text-slate-700 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
                     <th className="px-4 sm:px-5 py-3.5">ID</th>
                     <th className="px-4 sm:px-5 py-3.5">Tanggal</th>
-                    <th className="px-4 sm:px-5 py-3.5">Siswa</th>
-                    <th className="px-4 sm:px-5 py-3.5">Tarif</th>
+                    <th className="px-4 sm:px-5 py-3.5">Siswa / Kelas</th>
                     <th className="px-4 sm:px-5 py-3.5 text-right">Honor</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                  {attendanceList.length > 0 ? (
-                    attendanceList.map((att: any, idx: number) => {
+                  {honorEntries.length > 0 ? (
+                    honorEntries.map((att: any, idx: number) => {
                       const isApproved = att.status === 'Valid' || att.status === 'ManualVerified';
                       return (
                         <tr key={att.id || idx} className={`transition ${isApproved ? 'hover:bg-amber-50/20' : 'bg-slate-50/40 text-slate-400'}`}>
                           <td className="px-4 sm:px-5 py-3.5 font-mono text-slate-500">#S-{idx + 101}</td>
                           <td className="px-4 sm:px-5 py-3.5 font-mono font-bold text-slate-800 whitespace-nowrap">{att.date}</td>
                           <td className="px-4 sm:px-5 py-3.5 font-bold text-slate-900 whitespace-nowrap">{att.student_name}</td>
-                          <td className="px-4 sm:px-5 py-3.5 font-mono text-slate-600">{formatRupiah(sessionRate)}</td>
                           <td className="px-4 sm:px-5 py-3.5 text-right font-mono font-bold">
                             {isApproved ? (
-                              <span className="text-emerald-800">{formatRupiah(sessionRate)}</span>
+                              <span className="text-emerald-800">
+                                {att.honor_amount == null
+                                  ? payrollStatus === 'Lunas' ? '—' : 'Tarif belum diatur'
+                                  : formatRupiah(att.honor_amount)}
+                              </span>
                             ) : (
                               <div className="text-right">
                                 <span className="text-slate-400 text-xs font-mono line-through block">Rp 0</span>
                                 <span className="text-[10px] text-amber-700 font-semibold">
-                                  {att.status === 'Invalid' ? 'Ditolak' : att.status === 'NeedRevision' ? 'Perlu Revisi' : 'Menunggu ACC'}
+                                  {formatPendingHonorStatus(att.status)}
                                 </span>
                               </div>
                             )}
@@ -816,7 +810,7 @@ export default function DetailGuruPage() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={5} className="text-center py-12 text-slate-400">
+                      <td colSpan={4} className="text-center py-12 text-slate-400">
                         Tidak ada rincian honorarium pada bulan ini.
                       </td>
                     </tr>

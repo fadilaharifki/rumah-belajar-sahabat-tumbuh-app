@@ -31,6 +31,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(({
   const isNumberType = type === 'number';
   const isPasswordType = type === 'password';
 
+  if (type === 'file') {
+    return <input {...props} ref={ref} type="file" className={className} onChange={onChange} onKeyDown={onKeyDown} />;
+  }
+
   // Handle numeric key block: Block non-numeric characters (like letters, 'e', 'E', '+', '-')
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (isNumberType || isCurrencyType) {
@@ -123,7 +127,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(({
         ref={ref}
         type={actualType}
         inputMode={isNumberType || isCurrencyType ? 'numeric' : props.inputMode}
-        value={displayValue !== undefined ? displayValue : ''}
+        value={displayValue}
         onChange={handleInputChange}
         onKeyDown={handleKeyDown}
         className={twMerge(

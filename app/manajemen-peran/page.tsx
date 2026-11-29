@@ -20,6 +20,7 @@ import {
 } from '@/hooks/queries/useRolesQueries';
 import { RoleItem, ALL_CRUD_PERMISSIONS } from '@/stores/useRoleStore';
 import { Card } from '@/components/atoms/Card';
+import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Badge } from '@/components/atoms/Badge';
 import { Input } from '@/components/atoms/Input';
@@ -451,35 +452,35 @@ export default function ManajemenPeranPage() {
                         </span>
 
                         {/* SECTION SELECT ALL TOGGLE */}
-                        <button
+                        <Button variant="plain"
                           type="button"
                           onClick={() => handleFormSelectSection(group.items)}
                           className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer bg-white px-2 py-0.5 rounded-lg border border-slate-200"
                         >
                           {isGroupAllSelected ? 'Batal Centang' : '✓ Select Section'}
-                        </button>
+                        </Button>
                       </div>
 
                       <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-50/50">
                         {group.items.map((item) => {
                           const isChecked = newRolePerms.includes(item.key);
                           return (
-                            <label
+                            <Label
                               key={item.key}
-                              className={`flex items-center gap-2 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
+                            contentClassName="flex min-w-0 items-center gap-2"
+                              className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
                                 isChecked
                                   ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                               }`}
                             >
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 checked={isChecked}
                                 onChange={() => handleFormToggleItem(item.key)}
-                                className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                className="size-3.5"
                               />
                               <span className="truncate">{item.label}</span>
-                            </label>
+                            </Label>
                           );
                         })}
                       </div>
@@ -557,37 +558,37 @@ export default function ManajemenPeranPage() {
                         <span>{group.name}</span>
                       </span>
 
-                      <button
+                      <Button variant="plain"
                         type="button"
                         onClick={() => toggleGroupAll(group.items)}
                         disabled={editingRole.id === '11111111-1111-1111-1111-000000000001'}
                         className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer disabled:opacity-50"
                       >
                         {allChecked ? 'Batal Pilih Semua' : '✓ Pilih Semua Modul Ini'}
-                      </button>
+                      </Button>
                     </div>
 
                     <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white">
                       {group.items.map((item) => {
                         const isChecked = editingRole.permissions.includes(item.key);
                         return (
-                          <label
+                          <Label
                             key={item.key}
-                            className={`flex items-center gap-2 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
+                            contentClassName="flex min-w-0 items-center gap-2"
+                            className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
                               isChecked
                                 ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
                                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                             }`}
                           >
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={isChecked}
                               disabled={editingRole.id === '11111111-1111-1111-1111-000000000001'}
                               onChange={() => toggleModalPermission(item.key)}
-                              className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                              className="size-3.5"
                             />
                             <span className="truncate">{item.label}</span>
-                          </label>
+                          </Label>
                         );
                       })}
                     </div>

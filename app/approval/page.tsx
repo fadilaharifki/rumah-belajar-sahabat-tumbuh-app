@@ -33,7 +33,10 @@ import {
   ApprovalItem
 } from '@/hooks/queries/useApprovalQueries';
 import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { GroupMeetings } from '@/components/organisms/GroupMeetings';
 import { Card } from '@/components/atoms/Card';
+import { Textarea } from '@/components/atoms/Textarea';
+import { Label } from '@/components/atoms/Label';
 import { Button } from '@/components/atoms/Button';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
@@ -43,6 +46,7 @@ import { Modal } from '@/components/atoms/Modal';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { format } from 'date-fns';
+import { formatRupiah } from '@/utils/formatters';
 import { id as localeID } from 'date-fns/locale';
 
 function formatRichContent(text?: string): string {
@@ -50,6 +54,11 @@ function formatRichContent(text?: string): string {
   const hasHtml = /<[a-z][\s\S]*>/i.test(text);
   if (hasHtml) return text;
   return text.replace(/\n/g, '<br />');
+}
+
+function approvalHonorLabel(item: ApprovalItem) {
+  if (item.group_meeting_id) return 'Kelas kelompok';
+  return item.honor_amount == null ? 'Honor belum tersedia' : formatRupiah(item.honor_amount);
 }
 
 export default function ApprovalEvaluasiPage() {
@@ -155,6 +164,8 @@ export default function ApprovalEvaluasiPage() {
 
   return (
     <div className="space-y-3.5">
+      <GroupMeetings mode="approval" month={selectedMonth} />
+
       {/* 1. Header & Hierarchy Scope Indicator */}
       <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
         <div className="flex items-start justify-between gap-2.5 sm:gap-3 border-b border-slate-100 pb-3">
@@ -244,7 +255,7 @@ export default function ApprovalEvaluasiPage() {
             <div className="text-xl font-extrabold text-emerald-900 mt-1 font-mono">
               {counts.valid}
             </div>
-            <span className="text-[10px] text-emerald-700">Masuk honor penggajian</span>
+            <span className="text-[10px] text-emerald-700">Laporan telah ditinjau</span>
           </button>
 
           <button
@@ -451,11 +462,9 @@ export default function ApprovalEvaluasiPage() {
                         <div className="min-w-0 flex-1">
                           <span className="text-[10px] font-semibold text-slate-400 block uppercase tracking-wider">Guru:</span>
                           <div className="font-bold text-slate-900 truncate leading-tight">{item.teacher.name}</div>
-                          {item.teacher.session_rate > 0 && (
-                            <span className="text-[10px] font-mono font-semibold text-emerald-700 block mt-0.5">
-                              Rp {item.teacher.session_rate.toLocaleString('id-ID')}
-                            </span>
-                          )}
+                          <span className="text-[10px] font-mono font-semibold text-emerald-700 block mt-0.5">
+                            {approvalHonorLabel(item)}
+                          </span>
                         </div>
                       </div>
 
@@ -600,7 +609,7 @@ export default function ApprovalEvaluasiPage() {
                                 {item.teacher.name}
                               </div>
                               <span className="text-[10px] font-mono font-semibold text-emerald-700 block mt-1">
-                                Rp {item.teacher.session_rate.toLocaleString('id-ID')}
+                                {approvalHonorLabel(item)}
                               </span>
                             </div>
                           </div>
@@ -765,7 +774,13 @@ export default function ApprovalEvaluasiPage() {
             <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-[11px] text-emerald-900 space-y-1">
               <div className="font-bold">Dampak Persetujuan:</div>
               <div>• Status sesi berubah menjadi <strong className="text-emerald-800">Valid</strong>.</div>
-              <div>• Honor sesi sebesar <strong className="font-mono">Rp {approveConfirmItem.teacher.session_rate.toLocaleString('id-ID')}</strong> otomatis masuk ke rekap penggajian guru.</div>
+              <div>
+                {approveConfirmItem.group_meeting_id
+                  ? 'Honor kelas disetujui secara terpisah di Pertemuan kelompok.'
+                  : approveConfirmItem.honor_amount == null
+                    ? 'Nominal honor belum tersedia untuk laporan ini.'
+                    : `Honor privat ${formatRupiah(approveConfirmItem.honor_amount)} masuk ke rekap yang belum lunas.`}
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -801,16 +816,15 @@ export default function ApprovalEvaluasiPage() {
             </p>
 
             <div>
-              <label className="text-xs font-bold text-slate-700 mb-1 block">
-                Catatan Instruksi Revisi <span className="text-rose-500">*</span>:
-              </label>
-              <textarea
+              <Label htmlFor="approval-revision-notes" required className="font-bold">Catatan Instruksi Revisi</Label>
+              <Textarea
+                id="approval-revision-notes"
                 required
                 rows={4}
                 value={revisionNotes}
                 onChange={(e) => setRevisionNotes(e.target.value)}
                 placeholder="Contoh: Tolong lengkapi materi pembelajaran yang disampaikan, perjelas perkembangan siswa, dan lampirkan foto pengerjaan modul..."
-                className="w-full text-xs p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none"
+                className="border-slate-300 focus:border-orange-500 focus:ring-orange-500/20"
               />
             </div>
 
@@ -856,15 +870,14 @@ export default function ApprovalEvaluasiPage() {
             </p>
 
             <div>
-              <label className="text-xs font-bold text-slate-700 mb-1 block">
-                Alasan Penolakan Permanen (Opsional):
-              </label>
-              <textarea
+              <Label htmlFor="approval-rejection-notes" className="font-bold">Alasan Penolakan Permanen (Opsional)</Label>
+              <Textarea
+                id="approval-rejection-notes"
                 rows={3}
                 value={rejectNotes}
                 onChange={(e) => setRejectNotes(e.target.value)}
                 placeholder="Contoh: Sesi dibatalkan karena tidak ada bukti kehadiran siswa dan tidak sesuai jadwal..."
-                className="w-full text-xs p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 outline-none"
+                className="border-slate-300 focus:border-rose-500 focus:ring-rose-500/20"
               />
             </div>
 

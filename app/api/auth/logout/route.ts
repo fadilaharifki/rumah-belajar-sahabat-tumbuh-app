@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
+import { clearSessionCookies } from '@/lib/serverAuth';
 
 export async function POST() {
-  try {
-    await supabase.auth.signOut();
-    return NextResponse.json({ success: true, message: 'Berhasil keluar' });
-  } catch (err: any) {
-    return NextResponse.json({ success: true, note: 'Local sign out fallback' });
-  }
+  await clearSessionCookies();
+  return NextResponse.json({ success: true, message: 'Berhasil keluar' });
 }

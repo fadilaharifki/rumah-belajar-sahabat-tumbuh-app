@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
 import {
   CalendarDays, Plus, Edit3, Trash2, Clock, UserCheck, GraduationCap, X, AlertTriangle
 } from 'lucide-react';
@@ -16,19 +18,46 @@ import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
+import { NativeSelect } from '@/components/atoms/NativeSelect';
 import { Button } from '@/components/atoms/Button';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
+import { CurrencyInput } from '@/components/atoms/CurrencyInput';
+import { DatePicker } from '@/components/atoms/DatePicker';
+import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Select } from '@/components/atoms/Select';
 import { TimePicker } from '@/components/atoms/TimePicker';
 import { Modal } from '@/components/atoms/Modal';
+import { RadioGroup } from '@/components/atoms/RadioGroup';
 import { Skeleton } from '@/components/atoms/Skeleton';
 import { toast } from '@/stores/useToastStore';
+
+const daysList = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+
+function ScheduleDaySelect({ id, value, onChange }: {
+  id: string;
+  value: string;
+  onChange: (day: string) => void;
+}) {
+  return (
+    <NativeSelect
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      required
+    >
+      {daysList.map((day) => <option key={day} value={day}>{day}</option>)}
+    </NativeSelect>
+  );
+}
 
 export default function JadwalPage() {
   const { user } = useAuthStore();
   const { can } = useAbility();
+  const queryClient = useQueryClient();
+  const canCreatePrivate = can('create', 'jadwal');
+  const canCreateGroup = user?.role === 'admin' || user?.role === 'staff';
 
   // TanStack Queries
   const { data: schedules = [], isLoading: isJadwalLoading } = useJadwalQuery();
@@ -66,6 +95,13 @@ export default function JadwalPage() {
 
   const [activeDayFilter, setActiveDayFilter] = useState<string>('Semua');
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [category, setCategory] = useState<'private' | 'group'>('private');
+  const [groupRoster, setGroupRoster] = useState<string[]>([]);
+  const [groupHonor, setGroupHonor] = useState('');
+  const todayWib = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const [groupDate, setGroupDate] = useState(todayWib);
+  const [groupTime, setGroupTime] = useState('');
+  const isGroup = category === 'group';
   const [editingJadwal, setEditingJadwal] = useState<ScheduleItem | null>(null);
   const [deleteTargetJadwal, setDeleteTargetJadwal] = useState<ScheduleItem | null>(null);
 
@@ -96,18 +132,6 @@ export default function JadwalPage() {
       .map((s) => ({ label: `${s.name} - ${s.grade}`, value: s.id })),
     [students]
   );
-
-  const dayOptions = [
-    { label: 'Senin', value: 'Senin' },
-    { label: 'Selasa', value: 'Selasa' },
-    { label: 'Rabu', value: 'Rabu' },
-    { label: 'Kamis', value: 'Kamis' },
-    { label: 'Jumat', value: 'Jumat' },
-    { label: 'Sabtu', value: 'Sabtu' },
-    { label: 'Minggu', value: 'Minggu' }
-  ];
-
-  const daysList = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
   // Scoped Schedules based on user role (Guru -> miliknya sendiri, Wali -> anaknya, Admin -> semua)
   const roleFilteredSchedules = useMemo(() => {
@@ -153,25 +177,60 @@ export default function JadwalPage() {
     return grouped;
   }, [roleFilteredSchedules]);
 
-  const handleJadwalSubmit = async (e: React.FormEvent) => {
+  const createGroupMutation = useMutation({
+    mutationFn: async (form: FormData) => {
+      const response = await fetch('/api/pertemuan-kelompok', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          teacherId: form.get('teacher'),
+          title: form.get('title'),
+          date: groupDate,
+          time: groupTime,
+          honor: Number(form.get('honor')),
+          students: groupRoster
+        })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+    },
+    onSuccess: () => {
+      setIsFormOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
+      toast.success('Jadwal kelompok berhasil disimpan.');
+    }
+  });
+  const isSavingSchedule = createJadwalMutation.isPending || createGroupMutation.isPending;
+
+  const handleGroupSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (canCreateGroup && groupTime && groupRoster.length >= 2) {
+      createGroupMutation.mutate(new FormData(event.currentTarget));
+    }
+  };
+
+  const handleJadwalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canCreatePrivate) return;
     if (!jTeacherId || !jStudentId) {
       toast.error('Pilih Guru Pengajar dan Siswa Bimbingan terlebih dahulu!');
       return;
     }
 
-    await createJadwalMutation.mutateAsync({
+    createJadwalMutation.mutate({
       teacher_id: jTeacherId,
       student_id: jStudentId,
       day_of_week: jDay,
       start_time: jStartTime,
       end_time: jEndTime,
       room: jRoom
+    }, {
+      onSuccess: () => {
+        setJTeacherId('');
+        setJStudentId('');
+        setIsFormOpen(false);
+      }
     });
-
-    setJTeacherId('');
-    setJStudentId('');
-    setIsFormOpen(false);
   };
 
   const handleStartEdit = (sch: ScheduleItem) => {
@@ -271,7 +330,7 @@ export default function JadwalPage() {
               </div>
             )}
 
-            {can('create', 'jadwal') && (
+            {(canCreatePrivate || canCreateGroup) && (
               <Button
                 variant="primary"
                 size="sm"
@@ -279,7 +338,13 @@ export default function JadwalPage() {
                   if (user?.role === 'teacher' && currentTeacherId) {
                     setJTeacherId(currentTeacherId);
                   }
-                  setIsFormOpen(!isFormOpen);
+                  setCategory(canCreatePrivate ? 'private' : 'group');
+                  setGroupRoster([]);
+                  setGroupHonor('');
+                  setGroupDate(todayWib);
+                  setGroupTime('');
+                  createGroupMutation.reset();
+                  setIsFormOpen(true);
                 }}
                 className="shadow-xs text-xs font-bold h-9 px-4 rounded-xl"
               >
@@ -321,80 +386,134 @@ export default function JadwalPage() {
         </div>
       </div>
 
-      {/* 1. REUSABLE MODAL: TAMBAH SESI JADWAL BELAJAR */}
       <Modal
-        isOpen={isFormOpen && can('create', 'jadwal')}
-        onClose={() => setIsFormOpen(false)}
-        title="Form Tambah Sesi Jadwal Belajar"
+        isOpen={isFormOpen && (canCreatePrivate || canCreateGroup)}
+        onClose={() => !isSavingSchedule && setIsFormOpen(false)}
+        title="Tambah Jadwal"
         icon={CalendarDays}
         maxWidth="lg"
       >
-        <form onSubmit={handleJadwalSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Guru Pengajar:</Label>
-              <Select
-                options={teacherOptions}
-                value={jTeacherId}
-                onChange={(val) => setJTeacherId(val)}
-                placeholder="-- Cari Guru Pengajar --"
-                isSearchable
-                isClearable
-              />
-            </div>
+        <form onSubmit={isGroup ? handleGroupSubmit : handleJadwalSubmit} className="space-y-3.5">
+          <RadioGroup<'private' | 'group'>
+            legend="Kategori jadwal"
+            name="category"
+            value={category}
+            options={[
+              ...(canCreatePrivate ? [{ value: 'private', label: 'Privat' }] as const : []),
+              ...(canCreateGroup ? [{ value: 'group', label: 'Kelompok' }] as const : [])
+            ]}
+            onChange={(next) => {
+              if (next === 'private') {
+                setGroupRoster([]);
+                setGroupHonor('');
+                setGroupDate(todayWib);
+                setGroupTime('');
+                createGroupMutation.reset();
+              }
+              setCategory(next);
+            }}
+            disabled={isSavingSchedule}
+          />
 
-            <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Siswa Bimbingan:</Label>
-              <Select
-                options={studentOptions}
-                value={jStudentId}
-                onChange={(val) => setJStudentId(val)}
-                placeholder="-- Cari Siswa Bimbingan --"
-                isSearchable
-                isClearable
-              />
+          {isGroup ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="group-title" required>Nama kelas</Label>
+                <Input id="group-title" name="title" maxLength={100} required />
+              </div>
+              <div>
+                <Label htmlFor="group-teacher" required>Guru</Label>
+                <NativeSelect id="group-teacher" name="teacher" required defaultValue="">
+                  <option value="" disabled>Pilih guru</option>
+                  {teachers.filter((teacher) => teacher.status === 'Aktif').map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>{teacher.name}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <div>
+                <Label htmlFor="group-date" required>Tanggal pertemuan</Label>
+                <DatePicker id="group-date" mode="date" value={groupDate}
+                  onChange={(day) => setGroupDate(format(day, 'yyyy-MM-dd'))} />
+              </div>
+              <div>
+                <Label htmlFor="group-time" required>Jam mulai (WIB)</Label>
+                <TimePicker id="group-time" value={groupTime} onChange={setGroupTime} title="Jam mulai pertemuan" />
+              </div>
+              <div>
+                <Label htmlFor="group-honor" required>Honor per pertemuan (Rp)</Label>
+                <CurrencyInput id="group-honor" name="honor" value={groupHonor} onValueChange={setGroupHonor} required />
+              </div>
+              <div>
+                <Label>Peserta kelas</Label>
+                <Select isMulti value={groupRoster} onChange={(value: string[]) => setGroupRoster(value)}
+                  options={studentOptions} placeholder="Pilih minimal dua siswa" />
+              </div>
+              {createGroupMutation.error && (
+                <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{createGroupMutation.error.message}</p>
+              )}
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Guru Pengajar:</Label>
+                  <Select
+                    options={teacherOptions}
+                    value={jTeacherId}
+                    onChange={(val) => setJTeacherId(val)}
+                    placeholder="-- Cari Guru Pengajar --"
+                    isSearchable
+                    isClearable
+                  />
+                </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Hari:</Label>
-              <Select
-                options={dayOptions}
-                value={jDay}
-                onChange={(val) => setJDay(val)}
-                placeholder="Pilih Hari"
-                isSearchable={false}
-                isClearable={false}
-              />
-            </div>
+                <div>
+                  <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Siswa Bimbingan:</Label>
+                  <Select
+                    options={studentOptions}
+                    value={jStudentId}
+                    onChange={(val) => setJStudentId(val)}
+                    placeholder="-- Cari Siswa Bimbingan --"
+                    isSearchable
+                    isClearable
+                  />
+                </div>
+              </div>
 
-            <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Jam Mulai Sesi:</Label>
-              <TimePicker
-                value={jStartTime}
-                onChange={(val) => setJStartTime(val)}
-                title="Jam Mulai Sesi"
-              />
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label htmlFor="schedule-day" required className="text-xs font-bold text-slate-700 mb-1">Pilih Hari:</Label>
+                  <ScheduleDaySelect id="schedule-day" value={jDay} onChange={setJDay} />
+                </div>
 
-            <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Jam Selesai Sesi:</Label>
-              <TimePicker
-                value={jEndTime}
-                onChange={(val) => setJEndTime(val)}
-                minTime={jStartTime}
-                title="Jam Selesai Sesi"
-              />
-            </div>
-          </div>
+                <div>
+                  <Label required className="text-xs font-bold text-slate-700 mb-1">Jam Mulai Sesi:</Label>
+                  <TimePicker
+                    value={jStartTime}
+                    onChange={(val) => setJStartTime(val)}
+                    title="Jam Mulai Sesi"
+                  />
+                </div>
+
+                <div>
+                  <Label required className="text-xs font-bold text-slate-700 mb-1">Jam Selesai Sesi:</Label>
+                  <TimePicker
+                    value={jEndTime}
+                    onChange={(val) => setJEndTime(val)}
+                    minTime={jStartTime}
+                    title="Jam Selesai Sesi"
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button variant="outline" size="sm" type="button" onClick={() => setIsFormOpen(false)} className="h-9 px-4 text-xs font-bold rounded-xl">
+            <Button variant="outline" size="sm" type="button" disabled={isSavingSchedule} onClick={() => setIsFormOpen(false)}>
               Batal
             </Button>
-            <Button variant="primary" size="sm" type="submit" disabled={createJadwalMutation.isPending} className="h-9 px-5 text-xs font-bold rounded-xl shadow-md">
-              {createJadwalMutation.isPending ? 'Menyimpan...' : 'Simpan Jadwal Sesi'}
+            <Button size="sm" type="submit" disabled={isSavingSchedule || (isGroup && (!groupTime || groupRoster.length < 2))}>
+              {isSavingSchedule ? 'Menyimpan…' : 'Simpan Jadwal'}
             </Button>
           </div>
         </form>
@@ -437,15 +556,8 @@ export default function JadwalPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Hari:</Label>
-              <Select
-                options={dayOptions}
-                value={editDay}
-                onChange={(val) => setEditDay(val)}
-                placeholder="Pilih Hari"
-                isSearchable={false}
-                isClearable={false}
-              />
+              <Label htmlFor="edit-schedule-day" required className="text-xs font-bold text-slate-700 mb-1">Hari:</Label>
+              <ScheduleDaySelect id="edit-schedule-day" value={editDay} onChange={setEditDay} />
             </div>
 
             <div>

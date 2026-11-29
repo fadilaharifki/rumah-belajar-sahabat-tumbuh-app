@@ -10,8 +10,10 @@ import {
 import { useSiswaDetailQuery } from '@/hooks/queries/useSiswaQueries';
 import { useSubmitSessionLogMutation } from '@/hooks/queries/usePresensiQueries';
 import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Card } from '@/components/atoms/Card';
+import { NativeSelect } from '@/components/atoms/NativeSelect';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
@@ -20,6 +22,7 @@ import { Label } from '@/components/atoms/Label';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { Modal } from '@/components/atoms/Modal';
 import { Skeleton } from '@/components/atoms/Skeleton';
+import { StudentSessionRates } from '@/components/organisms/StudentSessionRates';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
 import { formatWaUrl } from '@/utils/formatters';
 import { format } from 'date-fns';
@@ -36,13 +39,14 @@ export default function DetailSiswaPage() {
   const router = useRouter();
   const studentId = params.id as string;
   const { user } = useAuthStore();
+  const { can } = useAbility();
 
   // TanStack Queries
   const { data: detailData, isLoading } = useSiswaDetailQuery(studentId);
   const { data: teachers = [] } = useGuruQuery();
   const submitSessionLogMutation = useSubmitSessionLogMutation();
 
-  const [activeTab, setActiveTab] = useState<'progress' | 'presensi' | 'jadwal'>('progress');
+  const [activeTab, setActiveTab] = useState<'progress' | 'presensi' | 'jadwal' | 'tarif'>('progress');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [showFilterPicker, setShowFilterPicker] = useState(false);
   const [selectedDetailLog, setSelectedDetailLog] = useState<any>(null);
@@ -175,7 +179,10 @@ export default function DetailSiswaPage() {
     );
   }
 
+  const canManageRates = user?.role === 'admin' || user?.role === 'staff';
   const canAddResult = user?.role === 'admin' || user?.role === 'staff' || user?.role === 'teacher';
+  const isJournalLocked = !can('bypass_schedule', 'presensi') &&
+    date < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 
   return (
     <div className="space-y-3.5 max-w-5xl mx-auto px-1 sm:px-0">
@@ -303,8 +310,16 @@ export default function DetailSiswaPage() {
             </button>
           </div>
 
+          {canManageRates && (
+            <Button type="button" size="sm" variant={activeTab === 'tarif' ? 'primary' : 'outline'}
+              aria-pressed={activeTab === 'tarif'} onClick={() => setActiveTab('tarif')}
+              className="h-8 shrink-0 px-2.5 whitespace-nowrap">
+              Tarif Privat
+            </Button>
+          )}
+
           {/* DATE FILTER BUTTON ON THE RIGHT */}
-          <div className="relative shrink-0">
+          <div className={activeTab === 'tarif' ? 'hidden' : 'relative shrink-0'}>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => setShowFilterPicker(!showFilterPicker)}
@@ -446,31 +461,21 @@ export default function DetailSiswaPage() {
         maxWidth="xl"
       >
         <form onSubmit={handleFormSubmit} className="space-y-3.5">
-          {(() => {
-            const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-            const isPastCutoff = date < todayStr;
-            const isLocked = isPastCutoff && user?.role === 'teacher';
-
-            return (
-              <>
-                {isPastCutoff && (
-                  <div className="bg-rose-50 border border-rose-300 p-3 rounded-xl text-xs text-rose-900 space-y-1">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                      <span>Batas Waktu Pengisian Laporan Telah Berakhir</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-rose-800">
-                      Laporan evaluasi wajib disubmit maksimal pukul 23:59 WIB pada hari jadwal belajar ({date}). {isLocked ? 'Form saat ini terkunci untuk pengajar.' : 'Sebagai Pemilik/Admin, Anda dapat mengisi atau memperbarui laporan ini.'}
-                    </p>
-                  </div>
-                )}
-                <div className="bg-amber-50/80 border border-amber-200/90 p-2.5 rounded-xl text-[11px] text-amber-900 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>Status setelah disimpan: <strong>Menunggu Approval Atasan</strong>.</span>
-                </div>
-              </>
-            );
-          })()}
+          {isJournalLocked && (
+            <div className="bg-rose-50 border border-rose-300 p-3 rounded-xl text-xs text-rose-900 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold">
+                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>Batas Waktu Pengisian Laporan Telah Berakhir</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-rose-800">
+                Batas pengisian untuk sesi tanggal {date} adalah pukul 23:59 WIB pada hari sesi.
+              </p>
+            </div>
+          )}
+          <div className="bg-amber-50/80 border border-amber-200/90 p-2.5 rounded-xl text-[11px] text-amber-900 flex items-center gap-2">
+            <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>Status setelah disimpan: <strong>Menunggu Approval Atasan</strong>.</span>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -500,19 +505,19 @@ export default function DetailSiswaPage() {
             </div>
 
             <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Pengajar / Guru:</Label>
-              <select
+              <Label htmlFor="journal-teacher" required className="text-xs font-bold text-slate-700 mb-1">Pengajar / Guru:</Label>
+              <NativeSelect
+                id="journal-teacher"
                 required
                 value={teacherId}
                 onChange={(e) => setTeacherId(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
                 {teachers.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
 
@@ -545,7 +550,7 @@ export default function DetailSiswaPage() {
               variant="primary"
               size="sm"
               type="submit"
-              disabled={Boolean(date < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) && user?.role === 'teacher') || submitSessionLogMutation.isPending}
+              disabled={isJournalLocked || submitSessionLogMutation.isPending}
               className="h-9 px-5 text-xs font-bold rounded-xl shadow-md"
             >
               {submitSessionLogMutation.isPending ? 'Menyimpan...' : 'Simpan Catatan'}
@@ -555,6 +560,10 @@ export default function DetailSiswaPage() {
       </Modal>
 
       {/* 4. PRIMARY CONTENT AREA: FOCUS ON HASIL PEMBELAJARAN (NEWEST FIRST AT TOP) */}
+      {activeTab === 'tarif' && canManageRates && (
+        <StudentSessionRates key={studentId} studentId={studentId} />
+      )}
+
       {activeTab === 'progress' && (
         <div className="space-y-3">
           {studentLogs.length > 0 ? (

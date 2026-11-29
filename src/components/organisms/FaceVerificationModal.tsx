@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Label } from '@/components/atoms/Label';
 import { X, ShieldCheck } from 'lucide-react';
 import { useAttendanceStore } from '@/stores/useAttendanceStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -64,9 +65,9 @@ export const FaceVerificationModal: React.FC<FaceVerificationModalProps> = ({
 
         {studentList.length > 0 && (
           <div className="bg-amber-50 p-3 rounded-2xl border border-amber-200">
-            <label className="block text-xs font-bold text-amber-900 mb-1.5">
+            <Label className="mb-1.5 font-bold text-amber-900">
               Pilih Siswa yang Ditingkatkan/Didampingi Sesi Ini:
-            </label>
+            </Label>
             <Select
               options={studentList.map((s) => ({ value: s.id, label: s.name, subLabel: s.grade }))}
               value={selectedStudentId}

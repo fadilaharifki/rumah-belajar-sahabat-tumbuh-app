@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { getSessionClient } from '@/lib/serverAuth';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -176,11 +177,14 @@ export async function PUT(
       }
 
       let msg = 'Presensi berhasil diperbarui.';
-      if (status === 'Valid') msg = 'Laporan evaluasi berhasil Disetujui (Valid)! Sesi masuk ke rekap honor guru.';
+      if (status === 'Valid') msg = currentAtt.group_meeting_id
+        ? 'Laporan siswa disetujui. Honor kelas dicatat pada pertemuan kelompok.'
+        : 'Laporan evaluasi disetujui. Sesi masuk ke rekap honor guru.';
       if (status === 'NeedRevision') msg = 'Laporan evaluasi dikembalikan ke pengajar untuk direvisi (Perlu Revisi).';
       if (status === 'Invalid') msg = 'Laporan evaluasi ditolak permanen (Tidak Valid).';
-      if (status === 'ManualVerified') msg = 'Sesi berhasil divalidasi manual oleh Admin.';
-      if (status === 'ManualVerified') msg = 'Sesi berhasil divalidasi manual oleh Admin.';
+      if (status === 'ManualVerified') msg = currentAtt.group_meeting_id
+        ? 'Presensi siswa diverifikasi. Honor kelas tetap dicatat pada pertemuan kelompok.'
+        : 'Sesi berhasil divalidasi manual oleh Admin.';
 
       return NextResponse.json({
         success: true,
@@ -204,8 +208,19 @@ export async function DELETE(
     const { id } = await params;
 
     if (isSupabaseConfigured) {
-      const { error } = await supabase.from('attendance_records').delete().eq('id', id);
-      if (error) throw error;
+      const { data: attendance, error: lookupError } = await supabase
+        .from('attendance_records').select('group_meeting_id').eq('id', id).maybeSingle();
+      if (lookupError) throw lookupError;
+
+      const client = attendance?.group_meeting_id ? await getSessionClient() : supabase;
+      if (!client) {
+        return NextResponse.json({ error: 'Silakan masuk kembali untuk menghapus presensi kelompok.' }, { status: 401 });
+      }
+      const { error } = await client.from('attendance_records').delete().eq('id', id);
+      if (error) {
+        const status = error.code === '42501' ? 403 : error.code === '22023' ? 409 : 500;
+        return NextResponse.json({ success: false, error: error.message }, { status });
+      }
     }
 
     return NextResponse.json({ success: true, message: 'Rekod presensi berhasil dihapus.' });

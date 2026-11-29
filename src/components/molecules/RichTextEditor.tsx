@@ -14,6 +14,7 @@ import {
   Redo,
   RemoveFormatting
 } from 'lucide-react';
+import { Button } from '../atoms/Button';
 
 export interface RichTextEditorProps {
   value: string;
@@ -86,7 +87,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       {/* Editor Toolbar */}
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-1 p-1.5 bg-slate-50/90 border-b border-slate-200 text-slate-600">
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleBold().run()}
@@ -98,9 +99,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Tebal (Bold)"
           >
             <Bold className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleItalic().run()}
@@ -112,11 +113,11 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Miring (Italic)"
           >
             <Italic className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
           <div className="w-px h-4 bg-slate-300 mx-0.5" />
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
@@ -128,9 +129,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Judul Sub-Bab (Heading)"
           >
             <Heading3 className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleBulletList().run()}
@@ -142,9 +143,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Daftar Poin (Bullet List)"
           >
             <List className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleOrderedList().run()}
@@ -156,9 +157,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Daftar Angka (Ordered List)"
           >
             <ListOrdered className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleBlockquote().run()}
@@ -170,11 +171,11 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Kutipan (Quote)"
           >
             <Quote className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
           <div className="w-px h-4 bg-slate-300 mx-0.5 ml-auto md:ml-0" />
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
@@ -182,9 +183,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Hapus Format (Clear Formatting)"
           >
             <RemoveFormatting className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().undo().run()}
@@ -193,9 +194,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Urungkan (Undo)"
           >
             <Undo className="w-3.5 h-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button variant="plain"
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().redo().run()}
@@ -204,7 +205,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             title="Ulangi (Redo)"
           >
             <Redo className="w-3.5 h-3.5" />
-          </button>
+          </Button>
         </div>
       )}
 

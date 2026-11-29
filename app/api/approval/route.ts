@@ -221,6 +221,8 @@ export async function GET(request: Request) {
           check_in: att.check_in,
           check_out: att.check_out,
           duration_minutes: att.duration_minutes,
+          group_meeting_id: att.group_meeting_id ?? null,
+          honor_amount: att.honor_amount ?? null,
           status: att.status || (log ? 'PendingApproval' : 'CheckIn'),
           approved_by: att.approved_by || null,
           approver_name: approverName,

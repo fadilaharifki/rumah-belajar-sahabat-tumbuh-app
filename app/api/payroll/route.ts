@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { getSessionClient } from '@/lib/serverAuth';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -59,10 +60,11 @@ export async function GET(request: Request) {
         teacher_photo: t.photo_url || '',
         period_month: p.period_month,
         total_sessions: p.total_sessions,
-        rate_per_session: p.rate_per_session || t.session_rate || 20000,
+        rate_per_session: p.rate_per_session,
         total_amount: p.total_amount,
+        missing_rate_sessions: p.missing_rate_sessions ?? 0,
         status: p.status || 'Draft',
-        paid_at: p.paid_at || p.created_at
+        paid_at: p.paid_at
       };
     });
 
@@ -72,63 +74,29 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/payroll - Upsert/Update Payroll status and disburse honorarium for a teacher (Default status: 'Draft')
+// POST /api/payroll - Change the payment status of the database-calculated rekap.
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const { teacher_id, period_month, total_sessions, rate_per_session, total_amount, status } = body;
-
-    if (!teacher_id || !period_month) {
-      return NextResponse.json(
-        { success: false, error: 'Guru dan periode bulan wajib diisi!' },
-        { status: 400 }
-      );
-    }
-
-    if (isSupabaseConfigured) {
-      // 1. Fetch teacher details first
-      const { data: teacher } = await supabase
-        .from('teachers')
-        .select('id, name, session_rate')
-        .eq('id', teacher_id)
-        .maybeSingle();
-
-      const rate = Number(rate_per_session) || teacher?.session_rate || 20000;
-      const sessions = Number(total_sessions) || 0;
-      const amount = sessions * rate;
-      const targetStatus = status || 'Draft';
-
-      // 2. Perform direct table upsert without embedding joins
-      const { data, error } = await supabase
-        .from('payrolls')
-        .upsert([
-          {
-            teacher_id,
-            period_month,
-            total_sessions: sessions,
-            rate_per_session: rate,
-            total_amount: amount,
-            status: targetStatus,
-            paid_at: targetStatus === 'Lunas' ? new Date().toISOString() : null
-          }
-        ], { onConflict: 'teacher_id,period_month' })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      return NextResponse.json({
-        success: true,
-        data,
-        message: `Status Payroll bulan ${period_month} untuk ${teacher?.name || 'Guru'} berhasil diperbarui menjadi ${targetStatus}!`
-      });
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: 'Payroll updated (mock mode)'
-    });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  const body = await request.json().catch(() => null);
+  const { teacher_id, period_month, status } = body ?? {};
+  if (typeof teacher_id !== 'string' || typeof period_month !== 'string' ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(period_month) ||
+      !['Draft', 'Pending', 'Calculated', 'Lunas'].includes(status)) {
+    return NextResponse.json({ success: false, error: 'Guru, periode, dan status wajib valid.' }, { status: 400 });
   }
+
+  const client = await getSessionClient();
+  if (!client) {
+    return NextResponse.json({ success: false, error: 'Silakan masuk kembali untuk mengubah status honor.' }, { status: 401 });
+  }
+
+  const { data, error } = await client.rpc('set_session_payroll_status', {
+    target_teacher: teacher_id,
+    target_period: period_month,
+    target_status: status
+  });
+  if (error) {
+    return NextResponse.json({ success: false, error: error.message }, { status: error.code === '42501' ? 403 : 400 });
+  }
+
+  return NextResponse.json({ success: true, data, message: 'Status honor berhasil diperbarui.' });
 }

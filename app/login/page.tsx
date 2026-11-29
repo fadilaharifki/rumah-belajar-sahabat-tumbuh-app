@@ -8,6 +8,7 @@ import { Card } from '@/components/atoms/Card';
 import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Button } from '@/components/atoms/Button';
+import { Spinner } from '@/components/atoms/Spinner';
 
 export default function LoginPage() {
   const loginMutation = useLoginMutation();
@@ -57,9 +58,11 @@ export default function LoginPage() {
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <Label required>Email / Username Akun:</Label>
+              <Label htmlFor="login-email" required>Email / Username Akun:</Label>
               <Input
+                id="login-email"
                 type="email"
+                autoComplete="username"
                 required
                 icon={Mail}
                 value={email}
@@ -69,9 +72,11 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <Label required>Kata Sandi (Password):</Label>
+              <Label htmlFor="login-password" required>Kata Sandi (Password):</Label>
               <Input
+                id="login-password"
                 type="password"
+                autoComplete="current-password"
                 required
                 icon={KeyRound}
                 value={password}
@@ -89,7 +94,7 @@ export default function LoginPage() {
             >
               {loginMutation.isPending ? (
                 <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                  <Spinner size="sm" className="text-white" />
                   <span>Memeriksa Akun...</span>
                 </div>
               ) : (

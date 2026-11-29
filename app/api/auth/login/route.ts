@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
+import { createIsolatedClient, supabase } from '@/lib/supabaseClient';
+import { setSessionCookies } from '@/lib/serverAuth';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -22,13 +23,13 @@ export async function POST(request: Request) {
 
     // 1. Strict Supabase Authentication Attempt
     if (isSupabaseConfigured) {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await createIsolatedClient().auth.signInWithPassword({
         email: cleanEmail,
         password
       });
 
       // If credentials do not match or user is not found in auth.users
-      if (error || !data?.user) {
+      if (error || !data.user || !data.session) {
         return NextResponse.json(
           {
             success: false,
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
         else if (role === 'staff') userRoleName = 'Staff Administrasi';
       }
 
+      await setSessionCookies(data.session);
       return NextResponse.json({
         success: true,
         user: {

@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ data: [], error: error.message }, { status: 400 });
     }
 
-    // 2. Query session logs separately by attendance_id OR by (teacher_id + student_id + date)
+    // Match linked journals by attendance_id. Legacy standalone journals use the teacher, student and date.
     const studentIds = (attendanceData || []).map((a: any) => a.student_id).filter(Boolean);
     const sessionLogsMapByAtt: Record<string, any> = {};
     const sessionLogsMapByTeacherStudentDate: Record<string, any> = {};
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
             if (log.attendance_id) {
               sessionLogsMapByAtt[log.attendance_id] = log;
             }
-            if (log.teacher_id && log.student_id && log.session_date) {
+            if (!log.attendance_id && log.teacher_id && log.student_id && log.session_date) {
               const key = `${log.teacher_id}_${log.student_id}_${log.session_date}`;
               sessionLogsMapByTeacherStudentDate[key] = log;
             }
@@ -95,11 +95,13 @@ export async function GET(request: Request) {
     // 3. Format complete response payload with robust matching scoped strictly by teacher + student + date
     const formatted = (attendanceData || []).map((att: any) => {
       const teacherStudentDateKey = `${att.teacher_id}_${att.student_id}_${att.date}`;
-      const logs = sessionLogsMapByAtt[att.id] || sessionLogsMapByTeacherStudentDate[teacherStudentDateKey] || null;
+      const logs = sessionLogsMapByAtt[att.id] ||
+        (att.group_meeting_id ? null : sessionLogsMapByTeacherStudentDate[teacherStudentDateKey]) || null;
 
       return {
         id: att.id,
         schedule_id: att.schedule_id,
+        group_meeting_id: att.group_meeting_id ?? null,
         teacher_id: att.teacher_id,
         teacher_name: att.teachers?.name || 'Guru Pengajar',
         teacher_photo: att.teachers?.photo_url || '',
@@ -228,7 +230,8 @@ export async function POST(request: Request) {
         .select('id, status')
         .eq('teacher_id', teacher_id)
         .eq('student_id', student_id)
-        .eq('date', todayDate);
+        .eq('date', todayDate)
+        .is('group_meeting_id', null);
 
       if (resolvedScheduleId) {
         existingQuery = existingQuery.eq('schedule_id', resolvedScheduleId);

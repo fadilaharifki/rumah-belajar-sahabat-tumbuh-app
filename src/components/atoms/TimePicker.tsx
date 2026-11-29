@@ -5,8 +5,10 @@ import { createPortal } from 'react-dom';
 import { Clock, ChevronDown, Check, Sparkles, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { Button } from './Button';
 
 export interface TimePickerProps {
+  id?: string;
   value?: string; // "HH:mm" e.g. "14:00"
   onChange: (time: string) => void;
   minTime?: string; // "HH:mm" - any time earlier than minTime is disabled
@@ -183,6 +185,7 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
 };
 
 export const TimePicker: React.FC<TimePickerProps> = ({
+  id,
   value = '',
   onChange,
   minTime,
@@ -395,31 +398,24 @@ export const TimePicker: React.FC<TimePickerProps> = ({
     onChange(`${currentHour}:${minStr}`);
   };
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange('');
-  };
-
+  const showClearButton = isClearable && Boolean(value) && !disabled;
   return (
     <div ref={containerRef} className={twMerge('relative w-full', className)}>
       {/* Trigger Button Input */}
-      <div
-        role="button"
-        tabIndex={disabled ? -1 : 0}
-        onClick={() => !disabled && setIsOpen(!isOpen)}
-        onKeyDown={(e) => {
-          if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
-            e.preventDefault();
-            setIsOpen(!isOpen);
-          }
-        }}
+      <Button
+        id={id}
+        variant="plain"
+        aria-expanded={isOpen}
+        disabled={disabled}
+        onClick={() => setIsOpen(!isOpen)}
         className={clsx(
           'h-9 w-full flex items-center justify-between gap-2 px-3 bg-white border rounded-xl text-xs font-semibold text-slate-800 shadow-2xs transition cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-emerald-500/20',
           isOpen ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 hover:border-emerald-400',
-          disabled && 'opacity-60 bg-slate-100 cursor-not-allowed'
+          disabled && 'opacity-60 bg-slate-100 cursor-not-allowed',
+          showClearButton && 'gap-6'
         )}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span className={clsx('font-mono text-xs font-bold tracking-tight', value ? 'text-slate-900' : 'text-slate-400')}>
             {value || placeholder}
@@ -429,26 +425,21 @@ export const TimePicker: React.FC<TimePickerProps> = ({
               WIB
             </span>
           )}
-        </div>
+        </span>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {isClearable && Boolean(value) && !disabled && (
-            <span
-              onClick={handleClear}
-              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-md transition"
-              title="Reset jam"
-            >
-              <X className="w-3.5 h-3.5" />
-            </span>
+        <ChevronDown
+          className={clsx(
+            'w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform duration-200',
+            isOpen && 'rotate-180 text-emerald-600'
           )}
-          <ChevronDown
-            className={clsx(
-              'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
-              isOpen && 'rotate-180 text-emerald-600'
-            )}
-          />
-        </div>
-      </div>
+        />
+      </Button>
+      {showClearButton && (
+        <Button variant="plain" onClick={() => onChange('')} aria-label="Reset jam"
+          className="absolute right-7 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600">
+          <X className="w-3.5 h-3.5" />
+        </Button>
+      )}
 
       {/* iOS Wheel Popover using React Portal */}
       {isOpen &&
@@ -539,7 +530,13 @@ export const TimePicker: React.FC<TimePickerProps> = ({
             <div className="pt-0.5 flex items-center justify-end">
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => {
+                  if (!value) {
+                    const time = `${currentHour}:${currentMinute}`;
+                    onChange(minTime && time < minTime ? minTime : maxTime && time > maxTime ? maxTime : time);
+                  }
+                  setIsOpen(false);
+                }}
                 className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 transition cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" /> Selesai ({currentHour}:{currentMinute})

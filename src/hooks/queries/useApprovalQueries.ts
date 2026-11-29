@@ -5,6 +5,8 @@ import { toast } from '@/stores/useToastStore';
 export interface ApprovalItem {
   id: string; // attendance_record_id
   date: string;
+  group_meeting_id?: string | null;
+  honor_amount?: number | null;
   check_in: string;
   check_out?: string;
   duration_minutes?: number;
@@ -124,7 +126,7 @@ export function useExecuteApprovalMutation() {
       }
       return json;
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['presensi'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
@@ -132,7 +134,7 @@ export function useExecuteApprovalMutation() {
       queryClient.invalidateQueries({ queryKey: ['guru'] });
 
       if (variables.action === 'Valid') {
-        toast.success('Laporan evaluasi berhasil disetujui (Valid)! Sesi masuk ke perhitungan honor.');
+        toast.success(result.message || 'Laporan evaluasi berhasil disetujui.');
       } else if (variables.action === 'NeedRevision') {
         toast.info('Laporan evaluasi dikembalikan ke guru untuk direvisi (Perlu Revisi).');
       } else {

@@ -4,8 +4,19 @@ export const formatRupiah = (amount) => {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
-    maximumFractionDigits: 0
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
   }).format(amount || 0);
+};
+
+export const formatPendingHonorStatus = (status) => {
+  switch (status) {
+    case 'CheckIn': return 'Belum Isi Jurnal';
+    case 'PendingApproval': return 'Menunggu ACC';
+    case 'NeedRevision': return 'Perlu Revisi';
+    case 'Invalid': return 'Ditolak';
+    default: return 'Belum Masuk Rekap';
+  }
 };
 
 export const formatDateIndonesian = (dateString) => {

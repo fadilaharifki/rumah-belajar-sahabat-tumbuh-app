@@ -21,7 +21,9 @@ import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useJadwalQuery } from '@/hooks/queries/useJadwalQueries';
 import { toast } from '@/stores/useToastStore';
 import { useAbility } from '@/hooks/useAbility';
+import { GroupMeetings } from '@/components/organisms/GroupMeetings';
 import { Card } from '@/components/atoms/Card';
+import { Textarea } from '@/components/atoms/Textarea';
 import { Button } from '@/components/atoms/Button';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
@@ -425,7 +427,7 @@ export default function PresensiPage() {
               onClick={handleOpenCheckInModal}
               className="shadow-xs text-xs font-bold h-8.5 sm:h-9 px-3 sm:px-4 rounded-xl shrink-0"
             >
-              <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-amber-300" /> Check-In
+              <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-amber-300" /> Check-In Privat
             </Button>
           )}
         </div>
@@ -528,11 +530,13 @@ export default function PresensiPage() {
         </div>
       </div>
 
+      {user && user.role !== 'parent' && <GroupMeetings mode="attendance" month={selectedMonth} />}
+
       {/* 1. REUSABLE MODAL / BOTTOM SHEET: CHECK-IN SESI MENGAJAR */}
       <Modal
         isOpen={isCheckInOpen && user?.role !== 'parent'}
         onClose={() => setIsCheckInOpen(false)}
-        title="Check-In Sesi Mengajar"
+        title="Check-In Sesi Privat"
         icon={CheckCircle2}
         maxWidth="lg"
       >
@@ -550,13 +554,13 @@ export default function PresensiPage() {
               </div>
 
               {canBypassSchedule && (
-                <button
+                <Button variant="plain"
                   type="button"
                   onClick={() => setCiSessionDate(format(new Date(), 'yyyy-MM-dd'))}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-[11px] shadow-2xs transition cursor-pointer"
                 >
                   <Sparkles className="w-3 h-3 text-amber-300" /> Hari Ini
-                </button>
+                </Button>
               )}
             </div>
 
@@ -688,13 +692,13 @@ export default function PresensiPage() {
                 </Label>
               </div>
 
-              <button
+              <Button variant="plain"
                 type="button"
                 onClick={() => setCiCheckInTime(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }))}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-[11px] shadow-2xs transition cursor-pointer"
               >
                 <Sparkles className="w-3 h-3 text-amber-300" /> Atur Jam Sekarang
-              </button>
+              </Button>
             </div>
 
             <TimePicker
@@ -750,7 +754,7 @@ export default function PresensiPage() {
           const todayJakarta = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
           const isPastCutoff = logTargetPresensi.date < todayJakarta;
           const isRevision = logTargetPresensi.status === 'NeedRevision' || (logTargetPresensi.status === 'Invalid' && Boolean(logTargetPresensi.approval_notes));
-          const isLocked = isPastCutoff && user?.role === 'teacher' && !isRevision;
+          const isLocked = isPastCutoff && !canBypassSchedule && !isRevision;
 
           return (
             <div className="space-y-3.5">
@@ -779,14 +783,14 @@ export default function PresensiPage() {
                 </div>
               )}
 
-              {isPastCutoff && !isRevision && (
+              {isLocked && (
                 <div className="bg-rose-50 border border-rose-300 p-3 rounded-xl text-xs text-rose-900 space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                     <span>Batas Waktu Pengisian Laporan Telah Berakhir</span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-rose-800">
-                    Laporan evaluasi wajib disubmit maksimal pukul 23:59 WIB pada hari jadwal belajar ({logTargetPresensi.date}). {isLocked ? 'Form saat ini terkunci untuk pengajar.' : 'Sebagai Pemilik/Admin, Anda dapat mengisi atau memperbarui laporan ini.'}
+                    Batas pengisian untuk sesi tanggal {logTargetPresensi.date} adalah pukul 23:59 WIB pada hari sesi.
                   </p>
                 </div>
               )}
@@ -797,6 +801,9 @@ export default function PresensiPage() {
               </div>
 
               <form onSubmit={handleLogSubmit} className="space-y-3">
+                {logTargetPresensi?.group_meeting_id && (
+                  <p className="text-xs text-slate-600">Jurnal siswa kelas kelompok. Honor disetujui pada pertemuan kelompok.</p>
+                )}
                 <div>
                   <Label required className="text-xs font-bold text-slate-700 mb-1">Pertemuan Ke-:</Label>
                   <div className="relative">
@@ -859,7 +866,10 @@ export default function PresensiPage() {
         {manualVerifyTarget && (
           <div className="space-y-3.5">
             <p className="text-xs text-slate-600 leading-relaxed">
-              Validasi manual sesi mengajar <strong>{manualVerifyTarget.teacher_name}</strong> dengan siswa <strong>{manualVerifyTarget.student_name}</strong> ({manualVerifyTarget.date})? Sesi ini akan langsung sah terhitung di Payroll.
+              Validasi manual sesi mengajar <strong>{manualVerifyTarget.teacher_name}</strong> dengan siswa <strong>{manualVerifyTarget.student_name}</strong> ({manualVerifyTarget.date})?{' '}
+              {manualVerifyTarget.group_meeting_id
+                ? 'Honor kelas tetap disetujui pada pertemuan kelompok.'
+                : 'Sesi privat yang punya tarif akan masuk ke rekap honor.'}
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -1017,7 +1027,9 @@ export default function PresensiPage() {
                     <span className="text-[11px] text-slate-500">
                       {isSelfReport
                         ? '⚠️ Laporan sendiri: persetujuan harus dilakukan oleh Pemilik Utama.'
-                        : 'Verifikasi kesesuaian materi & evaluasi sebelum dihitung ke honor.'}
+                        : viewDetailLogItem.group_meeting_id
+                          ? 'Tinjau jurnal siswa. Honor disetujui pada pertemuan kelompok.'
+                          : 'Verifikasi kesesuaian materi dan evaluasi sebelum dihitung ke honor.'}
                     </span>
                   </div>
 
@@ -1099,14 +1111,15 @@ export default function PresensiPage() {
             Berikan catatan revisi atau alasan penolakan agar guru yang bersangkutan dapat memperbaiki laporan evaluasinya.
           </p>
           <div>
-            <Label required className="text-xs font-bold text-slate-700 mb-1">Alasan Penolakan / Catatan Revisi:</Label>
-            <textarea
+            <Label htmlFor="attendance-rejection-notes" required className="font-bold">Alasan Penolakan / Catatan Revisi</Label>
+            <Textarea
+              id="attendance-rejection-notes"
               required
               rows={3}
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
               placeholder="Contoh: Materi belum lengkap, mohon lengkapi catatan pengerjaan soal siswa..."
-              className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="p-2.5 focus:border-rose-500 focus:ring-rose-500/20"
             />
           </div>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -1168,6 +1181,7 @@ export default function PresensiPage() {
                                 <Avatar src={item.student_avatar} name={item.student_name} size="sm" className="shrink-0" />
                                 <div className="min-w-0">
                                   <div className="font-bold text-slate-900 truncate" title={item.student_name}>{item.student_name}</div>
+                                  {item.group_meeting_id && <span className="text-[10px] text-slate-500">Kelas kelompok</span>}
                                   <span className="text-[10px] text-amber-800 font-bold block truncate">{item.student_grade}</span>
                                 </div>
                               </div>
@@ -1437,6 +1451,7 @@ export default function PresensiPage() {
                                 <div className="truncate">
                                   <span className="text-[9px] font-bold uppercase text-slate-400 block leading-tight">Siswa:</span>
                                   <h4 className="font-bold text-slate-900 truncate leading-tight">{item.student_name}</h4>
+                                  {item.group_meeting_id && <span className="text-[10px] text-slate-500">Kelas kelompok</span>}
                                 </div>
                               </div>
                             </div>
