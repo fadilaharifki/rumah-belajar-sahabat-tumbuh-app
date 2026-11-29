@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { getSessionClient } from '@/lib/serverAuth';
+import { createGroupMeeting, isId, isMonth, listGroupMeetings, updateGroupMeeting } from './group';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -8,22 +10,54 @@ const isSupabaseConfigured = Boolean(
 
 // GET /api/presensi - List all attendance records joined with teachers, students, & paired session logs (Supports pagination & infinite scroll)
 export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const category = searchParams.get('category') ?? 'private';
+  if (category === 'group') return listGroupMeetings(searchParams.get('month'));
+  if (category !== 'private') {
+    return NextResponse.json({ error: 'Kategori presensi tidak valid.' }, { status: 400 });
+  }
+
   if (!isSupabaseConfigured) {
     return NextResponse.json({ data: [], source: 'mock' });
   }
 
   try {
-    const { searchParams } = new URL(request.url);
     const teacherId = searchParams.get('teacher_id');
+    const groupMeetingId = searchParams.get('group_meeting_id');
+    let client = supabase;
+    let groupAttendanceIds: string[] | undefined;
+    if (groupMeetingId !== null) {
+      const month = searchParams.get('month');
+      if (!isId(groupMeetingId) || !isMonth(month)) {
+        return NextResponse.json({ error: 'Pertemuan atau periode tidak valid.' }, { status: 400 });
+      }
+      const session = await getSessionClient();
+      if (!session) {
+        return NextResponse.json({ error: 'Silakan masuk kembali untuk melihat jurnal peserta.' }, { status: 401 });
+      }
+      const { data, error } = await session.rpc('list_group_meetings', { target_month: `${month}-01` });
+      if (error) throw error;
+      const meetings: { id: string; students: { attendance_id: string | null }[] }[] = data ?? [];
+      const meeting = meetings.find((entry) => entry.id === groupMeetingId);
+      if (!meeting) {
+        return NextResponse.json({ error: 'Pertemuan tidak ditemukan atau tidak dapat diakses.' }, { status: 404 });
+      }
+      groupAttendanceIds = meeting.students.flatMap((student) => student.attendance_id ? [student.attendance_id] : []);
+      if (!groupAttendanceIds.length) return NextResponse.json({ data: [], totalCount: 0 });
+      client = session;
+    }
     const page = Number(searchParams.get('page')) || 0;
     const limit = Number(searchParams.get('limit')) || 0;
 
     // 1. Query attendance records joined with teachers & students
-    let query = supabase
+    let query = client
       .from('attendance_records')
       .select('*, teachers!fk_attendance_teacher(id, name, photo_url, phone), students!fk_attendance_student(id, name, grade, avatar_url)', { count: 'exact' })
       .order('date', { ascending: false });
 
+    if (groupAttendanceIds) {
+      query = query.eq('group_meeting_id', groupMeetingId).in('id', groupAttendanceIds);
+    }
     if (teacherId) {
       query = query.eq('teacher_id', teacherId);
     }
@@ -39,11 +73,14 @@ export async function GET(request: Request) {
     // Fallback if named FK constraint hint is different
     if (error) {
       console.warn('Primary attendance query note:', error.message);
-      let fallbackQuery = supabase
+      let fallbackQuery = client
         .from('attendance_records')
         .select('*, teachers(id, name, photo_url, phone), students(id, name, grade, avatar_url)', { count: 'exact' })
         .order('date', { ascending: false });
 
+      if (groupAttendanceIds) {
+        fallbackQuery = fallbackQuery.eq('group_meeting_id', groupMeetingId).in('id', groupAttendanceIds);
+      }
       if (teacherId) {
         fallbackQuery = fallbackQuery.eq('teacher_id', teacherId);
       }
@@ -71,10 +108,14 @@ export async function GET(request: Request) {
 
     if (studentIds.length > 0) {
       try {
-        const { data: logsData } = await supabase
-          .from('session_logs')
+        const journalQuery = client
+          .from('learning_sessions')
           .select('*')
-          .in('student_id', studentIds);
+          .eq('kind', 'journal');
+        const { data: logsData, error: logsError } = await (groupAttendanceIds
+          ? journalQuery.in('attendance_id', (attendanceData ?? []).map((attendance) => attendance.id))
+          : journalQuery.in('student_id', studentIds));
+        if (logsError && groupAttendanceIds) throw logsError;
 
         if (logsData) {
           logsData.forEach((log: any) => {
@@ -88,6 +129,7 @@ export async function GET(request: Request) {
           });
         }
       } catch (err: any) {
+        if (groupAttendanceIds) throw err;
         console.warn('Session logs map query note:', err.message);
       }
     }
@@ -150,7 +192,16 @@ export async function GET(request: Request) {
 // POST /api/presensi - 1-Click Check-In (No camera photo required!)
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: 'Data presensi tidak valid.' }, { status: 400 });
+    }
+    if (body.category === 'group') {
+      return await (Object.hasOwn(body, 'month') ? listGroupMeetings(body.month, true) : createGroupMeeting(body));
+    }
+    if (body.category !== undefined && body.category !== 'private') {
+      return NextResponse.json({ success: false, error: 'Kategori presensi tidak valid.' }, { status: 400 });
+    }
     const { teacher_id, student_id, schedule_id, date, check_in, bypass_schedule } = body;
 
     if (!teacher_id || !student_id) {
@@ -174,8 +225,10 @@ export async function POST(request: Request) {
       // 1. Validasi Jadwal Siswa (Harus memiliki jadwal aktif di hari ini dan bersama guru ini, kecuali ada flag bypass_schedule)
       const { data: studentSchedules, error: schError } = await supabase
         .from('schedules')
-        .select('id, teacher_id, student_id, day_of_week, start_time, end_time, room, status, teachers(name), students(name)')
+        .select('id, teacher_id, student_id, day_of_week, start_time, end_time, room, status, teachers(name), students!fk_schedules_student(name)')
+        .eq('category', 'private')
         .eq('student_id', student_id);
+      if (schError) throw schError;
 
       const activeSchedules = (studentSchedules || []).filter((s: any) => s.status !== 'Nonaktif');
       const todaySchedules = activeSchedules.filter((s: any) => s.day_of_week === dayOfWeek);
@@ -316,4 +369,12 @@ export async function POST(request: Request) {
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
+}
+
+export async function PATCH(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (body?.category !== 'group') {
+    return NextResponse.json({ success: false, error: 'Kategori presensi tidak valid.' }, { status: 400 });
+  }
+  return updateGroupMeeting(body);
 }

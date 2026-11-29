@@ -47,18 +47,21 @@ export async function GET(
 
     // 2. Fetch Session Logs (Hasil Pembelajaran) for this student
     let { data: rawLogs, error: logErr } = await supabase
-      .from('session_logs')
+      .from('learning_sessions')
       .select('*, teachers!fk_session_logs_teacher(id, name, photo_url)')
+      .eq('kind', 'journal')
       .eq('student_id', id)
       .order('session_date', { ascending: false });
 
     if (logErr) {
       const fallbackLogs = await supabase
-        .from('session_logs')
-        .select('*, teachers(id, name, photo_url)')
+        .from('learning_sessions')
+        .select('*')
+        .eq('kind', 'journal')
         .eq('student_id', id)
         .order('session_date', { ascending: false });
 
+      if (fallbackLogs.error) throw fallbackLogs.error;
       rawLogs = fallbackLogs.data;
     }
 
@@ -128,6 +131,7 @@ export async function GET(
     let { data: rawSchedules, error: schErr } = await supabase
       .from('schedules')
       .select('*, teachers!fk_schedules_teacher(id, name, photo_url, phone)')
+      .eq('category', 'private')
       .eq('student_id', id)
       .order('day_of_week');
 
@@ -135,6 +139,7 @@ export async function GET(
       const fallbackSch = await supabase
         .from('schedules')
         .select('*, teachers(id, name, photo_url, phone)')
+        .eq('category', 'private')
         .eq('student_id', id)
         .order('day_of_week');
 

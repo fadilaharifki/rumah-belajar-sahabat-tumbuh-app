@@ -11,9 +11,9 @@ Mulai dari baris fitur yang sedang dikerjakan. Ikuti halaman dan hook ke API, la
 | Login dan profil | [login](../app/login/page.tsx), [useAuth](../src/hooks/useAuth.ts), [useAuthStore](../src/stores/useAuthStore.ts) | [API auth](../app/api/auth), `auth.users`, `auth.identities`, `public.users` |
 | Pengguna dan peran | [data pengguna](../app/data-pengguna/page.tsx), [manajemen peran](../app/manajemen-peran/page.tsx), [useAbility](../src/hooks/useAbility.ts) | [API users](../app/api/users), [API roles](../app/api/roles), `users`, `roles`, `permissions`, `role_permissions` |
 | Data siswa, wali, guru, dan staf | [siswa](../app/data-siswa/page.tsx), [wali](../app/data-wali/page.tsx), [guru](../app/data-guru/page.tsx), [staf](../app/data-staff/page.tsx) | [API siswa](../app/api/siswa), [API wali](../app/api/wali), [API guru](../app/api/guru), [API staf](../app/api/staff), `students`, `parents`, `teachers`, `staff` |
-| Jadwal | [jadwal](../app/jadwal/page.tsx), [useJadwalQueries](../src/hooks/queries/useJadwalQueries.ts) | [API jadwal](../app/api/jadwal), `schedules`, `students`, `teachers` |
-| Presensi dan jurnal | [presensi](../app/presensi/page.tsx), [usePresensiQueries](../src/hooks/queries/usePresensiQueries.ts) | [`/api/presensi`](../app/api/presensi/route.ts), [`/api/session-logs`](../app/api/session-logs/route.ts), `attendance_records`, `session_logs`, `schedules` |
-| Persetujuan evaluasi | [approval](../app/approval/page.tsx), [useApprovalQueries](../src/hooks/queries/useApprovalQueries.ts) | [`GET /api/approval`](../app/api/approval/route.ts), [`PUT /api/presensi/[id]`](../app/api/presensi/%5Bid%5D/route.ts), `session_logs`, `attendance_records`, `teachers` |
+| Jadwal | [jadwal](../app/jadwal/page.tsx), [useJadwalQueries](../src/hooks/queries/useJadwalQueries.ts) | [API jadwal](../app/api/jadwal), `schedules`, `group_schedule_students`, `students`, `teachers` |
+| Presensi dan jurnal | [presensi](../app/presensi/page.tsx), [usePresensiQueries](../src/hooks/queries/usePresensiQueries.ts) | [`/api/presensi`](../app/api/presensi/route.ts), [`/api/session-logs`](../app/api/session-logs/route.ts), `attendance_records`, `learning_sessions`, `schedules` |
+| Persetujuan evaluasi | [approval](../app/approval/page.tsx), [useApprovalQueries](../src/hooks/queries/useApprovalQueries.ts) | [`GET /api/approval`](../app/api/approval/route.ts), [`PUT /api/presensi/[id]`](../app/api/presensi/%5Bid%5D/route.ts), [`PATCH /api/presensi`](../app/api/presensi/route.ts), `learning_sessions`, `attendance_records`, `teachers` |
 | Honor guru | [penggajian](../app/penggajian/page.tsx), [useGuruQueries](../src/hooks/queries/useGuruQueries.ts) | [detail guru](../app/api/guru/%5Bid%5D/detail/route.ts), [`/api/payroll`](../app/api/payroll/route.ts), `payrolls`, `attendance_records`, `teachers` |
 
 ## Alur login dan hak akses
@@ -31,11 +31,19 @@ Form login mengirim email dan kata sandi ke `POST /api/auth/login`. Handler meme
 
 ### Pertemuan kelompok
 
-1. Pemilik atau staf membuka Tambah Jadwal dan memilih kategori Kelompok. Setiap tanggal dan jam mulai punya satu catatan pertemuan, satu guru, satu nominal honor, dan daftar peserta.
-2. Guru atau pengelola menandai siswa hadir di panel Pertemuan kelompok pada menu Presensi. Setiap siswa hadir memiliki presensi sendiri untuk mengisi jurnal dari baris presensi yang tepat.
-3. Pemilik, staf, atau supervisor yang berwenang menyetujui honor kelompok secara terpisah dari jurnal siswa. Minimal satu siswa harus tercatat hadir. Honor privat dan honor kelompok dijumlahkan dalam rekap guru. Persetujuan kelompok menambah satu sesi honor, berapa pun jumlah siswa yang hadir. [API pertemuan kelompok](../app/api/pertemuan-kelompok/route.ts) · [Migrasi honor kelompok](../supabase/migrations/21_group_meeting_honor.sql)
+1. Pemilik atau staf membuka Tambah Jadwal dan memilih kategori Kelompok, lalu memilih hari mingguan, jam, guru, nominal honor per pertemuan, dan daftar peserta. Jadwal kelompok tampil di hari yang sama dengan jadwal privat. Hentikan Jadwal menutup pengulangan mulai besok dan menyimpan riwayat pertemuan.
+2. Di menu Presensi, form Check-In memakai pilihan tanggal dan guru yang sama untuk Privat dan Kelompok. Untuk kelompok, pilih salah satu kelas guru pada tanggal itu, lalu centang siswa yang hadir. Server menyiapkan pertemuan mingguan untuk periode yang dipilih sejak jadwal dibuat. Setiap jadwal menghasilkan maksimal satu pertemuan per tanggal. Pertemuan lama pada slot yang sama tetap dipakai. Di tab Semua, kelas tampil sekali setelah minimal satu peserta tercatat check-in. Presensi peserta bisa dibuka lewat Lihat peserta dan tetap tampil per siswa pada filter status jurnal. [API Presensi](../app/api/presensi/route.ts)
+3. Dari Lihat peserta, buka evaluasi siswa yang sudah check-in. Setelah semua peserta yang hadir mengisi evaluasi, Approval Evaluasi menampilkan satu baris per kelas. Di Tinjau evaluasi, pilih peserta yang hadir untuk menyetujui, meminta revisi, atau menolak laporan secara bersamaan. Honor masuk sekali per kelas saat seluruh evaluasi peserta valid. Perubahan status atau koreksi kehadiran menghitung ulang honor selama periode belum lunas. [Migrasi approval kelompok](../supabase/migrations/30_batch_group_evaluation_approval.sql)
 
-ID akun Supabase Auth, `public.users.id`, dan `teachers.id` adalah ID yang berbeda. `public.users.auth_user_id` menghubungkan profil dengan akun Auth. `teachers.user_id` dan `teachers.supervisor_id` merujuk ke `public.users.id`. `session_logs.attendance_id` menghubungkan jurnal dengan presensi jika ada.
+`GET /api/presensi` menampilkan presensi per siswa secara default. Query `category=group&month=YYYY-MM` mengambil pertemuan kelompok yang sudah tersimpan. `POST /api/presensi` dengan `category: 'group'` dan `month` menyiapkan pertemuan mingguan yang sudah mencapai tanggalnya. `PATCH /api/presensi` dengan `category: 'group'` mencatat kehadiran peserta atau meninjau evaluasi kelompok dengan objek `review`. Form check-in mengirim `check_in` dalam format `HH:mm` untuk peserta yang baru dicatat. Perubahan satu baris presensi siswa memakai `/api/presensi/[id]`.
+
+ID akun Supabase Auth, `public.users.id`, dan `teachers.id` adalah ID yang berbeda. `public.users.auth_user_id` menghubungkan profil dengan akun Auth. `teachers.user_id` dan `teachers.supervisor_id` merujuk ke `public.users.id`.
+
+Tabel `learning_sessions` menyimpan jurnal per siswa dengan `kind = 'journal'` dan pertemuan kelas dengan `kind = 'group_meeting'`. Untuk jurnal, `learning_sessions.attendance_id` menunjuk ke presensi siswa jika tersedia. Untuk pertemuan kelompok, `attendance_records.group_meeting_id` dan `group_meeting_students.meeting_id` menunjuk ke sesi yang sama. Akses pertemuan kelompok melalui RPC yang memeriksa peran. Migrasi `23` menyisakan `public.session_logs` sebagai view kompatibilitas sementara. Migrasi `24` menghapus view itu setelah aplikasi beralih ke `learning_sessions`.
+
+Tabel `schedules` menyimpan kedua kategori jadwal mingguan. Baris `private` menunjuk langsung ke satu siswa. Baris `group` terhubung ke peserta lewat `group_schedule_students` dan ke pertemuan bertanggal lewat `learning_sessions.group_schedule_id`. Akses langsung ke `schedules` memakai kebijakan privat yang sudah ada. Jadwal kelompok memakai RPC yang memeriksa izin.
+
+`GET /api/jadwal` dan `DELETE /api/jadwal/[id]` menerima query `category=group` untuk kelompok. `POST /api/jadwal` membaca `category` dari JSON. Kategori default adalah `private`. Penghapusan jadwal kelompok menghentikan pengulangan dan mempertahankan riwayat pertemuan. [Endpoint daftar dan tambah](../app/api/jadwal/route.ts) · [Endpoint per ID](../app/api/jadwal/%5Bid%5D/route.ts)
 
 Soft delete siswa memakai `is_deleted`, `deleted_at`, dan status `Nonaktif`. Perubahan status siswa juga memicu perubahan status jadwalnya. Untuk pekerjaan yang menyentuh riwayat siswa, cek fallback hard delete pada API lama dan relasi `ON DELETE CASCADE`. [API siswa per ID](../app/api/siswa/%5Bid%5D/route.ts) · [Trigger status jadwal](../supabase/migrations/15_status_enums_and_bidirectional_sync.sql#L495)
 
@@ -56,6 +64,14 @@ File SQL ada di [supabase/migrations](../supabase/migrations). Baca berurutan se
 | `20` | Tarif belajar dan honor per siswa dengan tanggal berlaku, tarif khusus guru, snapshot honor pada presensi, dan rekap yang mengunci nominal saat lunas. |
 | `21` | Pertemuan kelompok, daftar peserta, presensi per siswa, persetujuan honor per pertemuan, dan rekap gabungan privat serta kelompok. |
 | `22` | Mengizinkan pengisian honor privat tanpa tarif belajar. |
+| `23` | Menyatukan jurnal dan pertemuan kelompok dalam `learning_sessions`, mempertahankan ID lama, relasi presensi, peserta dan rekap honor. |
+| `24` | Menghapus view kompatibilitas `session_logs` setelah aplikasi memakai `learning_sessions`. |
+| `25` | Menyimpan jadwal kelompok mingguan terpisah dari riwayat pertemuan dan menyiapkan sesi bertanggal saat Presensi dibuka. |
+| `26` | Menyatukan jadwal privat dan kelompok di `schedules`, mempertahankan ID jadwal kelompok yang sudah ada, serta menghapus tabel sementara `group_schedules`. |
+| `27` | Menerima jam check-in yang dipilih untuk presensi kelompok, dengan tanda tangan RPC lama tetap tersedia. |
+| `28` | Menambahkan penghapusan presensi dan jurnal satu pertemuan kelompok dengan izin `presensi:delete`. Jadwal serta daftar peserta tetap tersedia untuk check-in ulang. |
+| `29` | Memungkinkan koreksi check-in per peserta dan memastikan semua peserta yang hadir sudah punya evaluasi sebelum honor kelompok disetujui. |
+| `30` | Meninjau evaluasi peserta secara kolektif dan memasukkan honor kelompok saat seluruh evaluasi yang hadir valid. |
 
 Untuk database baru, uji urutan SQL di proyek Supabase terpisah. Untuk database yang sudah berisi data, cocokkan catatan penerapan dan skema aktual untuk menentukan migrasi terakhir, lalu tinjau hanya migrasi yang belum diterapkan. Menjalankan ulang `01`–`07` dapat menghapus tabel dan data. Jika SQL sebelumnya dijalankan manual dari SQL Editor, catatan migrasi CLI saja bisa tidak lengkap. [Panduan Supabase lama](../supabase/README_SUPABASE.md) masih memakai daftar nama file lama dan berhenti di `09`.
 
@@ -73,8 +89,11 @@ WHERE tgrelid = to_regclass('public.attendance_records')
 -- Periksa definisi fungsi yang dipanggil trigger
 SELECT pg_get_functiondef(to_regprocedure('public.sync_payroll_on_attendance()'));
 
--- Periksa apakah tabel tarif migrasi 20 sudah ada
-SELECT to_regclass('public.student_session_rates'), to_regclass('public.group_meetings');
+-- Periksa tabel tarif dan skema sesi sebelum atau setelah migrasi 23 dan 24
+SELECT to_regclass('public.student_session_rates'),
+       to_regclass('public.group_meetings'),
+       to_regclass('public.session_logs'),
+       to_regclass('public.learning_sessions');
 
 -- Periksa izin yang terdaftar dan peran yang mendapatkannya
 SELECT p.key, r.name AS role_name
@@ -86,7 +105,19 @@ WHERE p.key = 'presensi:bypass_schedule';
 
 Cocokkan hasilnya dengan definisi di repo. Untuk verifikasi data setelah migrasi `20`, bandingkan total rekap yang belum lunas dengan jumlah `honor_amount` pada presensi valid. Periksa juga `missing_rate_sessions` untuk sesi valid yang belum memiliki nominal. Rekap yang sudah `Lunas` tetap memakai nilai yang tercatat saat pembayaran. [Migrasi 19](../supabase/migrations/19_add_presensi_bypass_schedule_permission.sql) · [Migrasi 20](../supabase/migrations/20_student_session_honor.sql)
 
-Pada saat beralih ke migrasi `20`, masukkan tarif dengan tanggal berlaku yang mencakup sesi lama yang masih perlu dibayar. Sesi valid tanpa tarif ditandai dan menghalangi pelunasan periode. Login ulang sebagai Pemilik atau staf setelah aplikasi diperbarui agar pengaturan tarif dan pelunasan memakai sesi Supabase dari cookie. Terapkan migrasi yang masih tertunda hingga `22` sebelum merilis kode terbaru.
+Pada saat beralih ke migrasi `20`, masukkan tarif dengan tanggal berlaku yang mencakup sesi lama yang masih perlu dibayar. Sesi valid tanpa tarif ditandai dan menghalangi pelunasan periode. Login ulang sebagai Pemilik atau staf setelah aplikasi diperbarui agar pengaturan tarif dan pelunasan memakai sesi Supabase dari cookie. Terapkan migrasi yang masih tertunda hingga `23` sebelum merilis kode terbaru. Sesudah migrasi `23`, bandingkan jumlah jurnal dan pertemuan berdasarkan `learning_sessions.kind` dengan jumlah sebelum migrasi, serta cocokkan nominal dan status rekap payroll.
+
+Setelah semua instance aplikasi memakai `learning_sessions`, terapkan migrasi `24`. Pemeriksaan di atas kemudian mengembalikan `NULL` untuk `public.group_meetings` dan `public.session_logs`. Daftar peserta tetap tersimpan di `group_meeting_students`, termasuk peserta yang belum tercatat hadir.
+
+Terapkan [migrasi `26`](../supabase/migrations/26_unify_weekly_schedules.sql) sebelum merilis kode yang memakai jadwal gabungan. Migrasi ini membutuhkan `learning_sessions` dari migrasi `23`. Pada database yang dikelola manual lewat SQL Editor, migrasi `26` bisa dijalankan langsung setelah `23` atau `24` jika `25` belum pernah diterapkan. Jika `25` sudah diterapkan, `26` memindahkan data jadwal kelompok sebelum menghapus tabel lama. Untuk alat migrasi yang mencatat versi, terapkan file yang masih tertunda secara berurutan.
+
+Terapkan [migrasi `27`](../supabase/migrations/27_group_attendance_check_in_time.sql) sebelum merilis form waktu check-in kelompok.
+
+Terapkan [migrasi `28`](../supabase/migrations/28_delete_group_attendance.sql) sebelum merilis aksi hapus pertemuan di halaman Presensi. Persetujuan honor harus dibatalkan terlebih dahulu. Periode lunas tetap terkunci.
+
+Terapkan [migrasi `29`](../supabase/migrations/29_group_evaluation_readiness_and_attendance_correction.sql) untuk koreksi satu peserta. Dari Lihat peserta, pengguna dengan izin hapus dapat menghapus check-in beserta jurnal siswa tersebut. Antrean Approval menunggu materi dan hasil evaluasi dari setiap peserta yang tercatat hadir. Pertemuan yang sudah disetujui sebelumnya masih tampil agar persetujuannya bisa ditinjau atau dibatalkan.
+
+Terapkan [migrasi `30`](../supabase/migrations/30_batch_group_evaluation_approval.sql) untuk mengganti persetujuan honor manual. Migrasi menghitung ulang status honor kelompok yang belum lunas berdasarkan evaluasi peserta. Periode lunas tetap memakai rekap yang sudah dibayar.
 
 ## Temuan terbuka dari penelaahan kode
 

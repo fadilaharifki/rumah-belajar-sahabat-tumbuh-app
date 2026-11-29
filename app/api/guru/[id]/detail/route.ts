@@ -9,6 +9,7 @@ interface GroupMeetingHonor {
   start_time: string;
   approved_at: string | null;
   honor_amount: number | null;
+  students: { attendance_id: string | null }[];
 }
 
 const isSupabaseConfigured = Boolean(
@@ -96,11 +97,13 @@ export async function GET(
     );
 
     // 3. Fetch Schedules for this teacher via SQL join
-    const { data: schedulesData } = await supabase
+    const { data: schedulesData, error: schedulesError } = await supabase
       .from('schedules')
-      .select('*, students(*, parents(name, phone, email))')
+      .select('*, students!fk_schedules_student(*, parents(name, phone, email))')
+      .eq('category', 'private')
       .eq('teacher_id', id)
       .order('start_time');
+    if (schedulesError) throw schedulesError;
 
     const activeSchedulesData = (schedulesData || []).filter((sch: any) => {
       if (sch.students) {
@@ -173,7 +176,8 @@ export async function GET(
     const groupMeetings: GroupMeetingHonor[] = groupResult?.data ?? [];
     const honorEntries = [
       ...monthAttendance.filter((att) => !att.group_meeting_id).map((att) => ({ ...att, kind: 'private' })),
-      ...groupMeetings.filter((meeting) => meeting.honor_amount !== null).map((meeting) => ({
+      ...groupMeetings.filter((meeting) => meeting.honor_amount !== null &&
+        (meeting.approved_at || meeting.students.some((student) => student.attendance_id))).map((meeting) => ({
         id: meeting.id,
         student_name: `Kelompok · ${meeting.title}`,
         date: meeting.meeting_date,

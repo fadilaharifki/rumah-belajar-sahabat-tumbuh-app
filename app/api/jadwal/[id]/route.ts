@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { endGroupSchedule } from '../group';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -14,6 +15,14 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
+    const category = new URL(request.url).searchParams.get('category') ?? body.category ?? 'private';
+    if (category === 'group') {
+      return NextResponse.json({ success: false, error: 'Jadwal kelompok belum bisa diedit.' },
+        { status: 405, headers: { Allow: 'DELETE' } });
+    }
+    if (category !== 'private') {
+      return NextResponse.json({ success: false, error: 'Kategori jadwal tidak valid.' }, { status: 400 });
+    }
     const { teacher_id, student_id, day_of_week, start_time, end_time, room, status } = body;
 
     if (isSupabaseConfigured) {
@@ -29,8 +38,9 @@ export async function PUT(
       const { data, error } = await supabase
         .from('schedules')
         .update(updateData)
+        .eq('category', 'private')
         .eq('id', id)
-        .select('*, teachers(id, name, photo_url, phone), students(id, name, grade, avatar_url)')
+        .select('*, teachers(id, name, photo_url, phone), students!fk_schedules_student(id, name, grade, avatar_url)')
         .single();
 
       if (error) throw error;
@@ -69,9 +79,14 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
+    const category = new URL(request.url).searchParams.get('category') ?? 'private';
+    if (category === 'group') return await endGroupSchedule(id);
+    if (category !== 'private') {
+      return NextResponse.json({ success: false, error: 'Kategori jadwal tidak valid.' }, { status: 400 });
+    }
 
     if (isSupabaseConfigured) {
-      const { error } = await supabase.from('schedules').delete().eq('id', id);
+      const { error } = await supabase.from('schedules').delete().eq('category', 'private').eq('id', id);
       if (error) throw error;
     }
 

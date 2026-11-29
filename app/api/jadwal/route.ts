@@ -1,13 +1,19 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { createGroupSchedule, listGroupSchedules } from './group';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
   !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
 );
 
-// GET /api/jadwal - List all teaching schedules joined with teacher & student details via SQL Relational Join (Ordered by start_time)
-export async function GET() {
+export async function GET(request: Request) {
+  const category = new URL(request.url).searchParams.get('category') ?? 'private';
+  if (category === 'group') return listGroupSchedules();
+  if (category !== 'private') {
+    return NextResponse.json({ error: 'Kategori jadwal tidak valid.' }, { status: 400 });
+  }
+
   if (!isSupabaseConfigured) {
     return NextResponse.json({ data: [], source: 'mock' });
   }
@@ -18,7 +24,8 @@ export async function GET() {
 
     const jRes1 = await supabase
       .from('schedules')
-      .select('*, teachers(id, name, photo_url, phone, users!user_id(avatar_url)), students(id, name, grade, avatar_url, status, is_deleted, deleted_at)')
+      .select('*, teachers(id, name, photo_url, phone, users!user_id(avatar_url)), students!fk_schedules_student(id, name, grade, avatar_url, status, is_deleted, deleted_at)')
+      .eq('category', 'private')
       .order('start_time', { ascending: true });
 
     if (!jRes1.error && jRes1.data) {
@@ -26,7 +33,8 @@ export async function GET() {
     } else {
       const jRes2 = await supabase
         .from('schedules')
-        .select('*, teachers(id, name, photo_url, phone), students(id, name, grade, avatar_url, status, is_deleted, deleted_at)')
+        .select('*, teachers(id, name, photo_url, phone), students!fk_schedules_student(id, name, grade, avatar_url, status, is_deleted, deleted_at)')
+        .eq('category', 'private')
         .order('start_time', { ascending: true });
       data = jRes2.data;
       queryErr = jRes2.error;
@@ -71,7 +79,16 @@ export async function GET() {
 // POST /api/jadwal - Add a new teaching schedule
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: 'Data jadwal tidak valid.' }, { status: 400 });
+    }
+    const category = body.category === undefined ? 'private' : body.category;
+    if (category === 'group') return await createGroupSchedule(body);
+    if (category !== 'private') {
+      return NextResponse.json({ success: false, error: 'Kategori jadwal tidak valid.' }, { status: 400 });
+    }
+
     const { teacher_id, student_id, day_of_week, start_time, end_time, room, status } = body;
 
     if (!teacher_id || !student_id || !day_of_week || !start_time || !end_time) {
@@ -82,6 +99,7 @@ export async function POST(request: Request) {
     }
 
     const newSchedule = {
+      category: 'private',
       teacher_id,
       student_id,
       day_of_week,
@@ -96,7 +114,7 @@ export async function POST(request: Request) {
       const insRes1 = await supabase
         .from('schedules')
         .insert([newSchedule])
-        .select('*, teachers(id, name, photo_url, phone, users!user_id(avatar_url)), students(id, name, grade, avatar_url)')
+        .select('*, teachers(id, name, photo_url, phone, users!user_id(avatar_url)), students!fk_schedules_student(id, name, grade, avatar_url)')
         .maybeSingle();
 
       if (!insRes1.error && insRes1.data) {
@@ -105,7 +123,7 @@ export async function POST(request: Request) {
         const insRes2 = await supabase
           .from('schedules')
           .insert([newSchedule])
-          .select('*, teachers(id, name, photo_url, phone), students(id, name, grade, avatar_url)')
+          .select('*, teachers(id, name, photo_url, phone), students!fk_schedules_student(id, name, grade, avatar_url)')
           .single();
         if (insRes2.error) throw insRes2.error;
         data = insRes2.data;

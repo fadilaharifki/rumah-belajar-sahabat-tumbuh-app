@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { format } from 'date-fns';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays, Plus, Edit3, Trash2, Clock, UserCheck, GraduationCap, X, AlertTriangle
 } from 'lucide-react';
@@ -18,12 +17,10 @@ import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
-import { NativeSelect } from '@/components/atoms/NativeSelect';
 import { Button } from '@/components/atoms/Button';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
 import { CurrencyInput } from '@/components/atoms/CurrencyInput';
-import { DatePicker } from '@/components/atoms/DatePicker';
 import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Select } from '@/components/atoms/Select';
@@ -32,23 +29,36 @@ import { Modal } from '@/components/atoms/Modal';
 import { RadioGroup } from '@/components/atoms/RadioGroup';
 import { Skeleton } from '@/components/atoms/Skeleton';
 import { toast } from '@/stores/useToastStore';
+import { formatRupiah } from '@/utils/formatters';
 
 const daysList = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const dayOptions = daysList.map((day) => ({ label: day, value: day }));
 
-function ScheduleDaySelect({ id, value, onChange }: {
+interface GroupSchedule {
   id: string;
+  teacher_id: string;
+  teacher_name: string;
+  title: string;
+  weekday: number;
+  start_time: string;
+  honor_amount: number | null;
+  students: { id: string; name: string }[];
+}
+
+function ScheduleDaySelect({ labelId, value, onChange }: {
+  labelId: string;
   value: string;
   onChange: (day: string) => void;
 }) {
   return (
-    <NativeSelect
-      id={id}
+    <Select
+      aria-labelledby={labelId}
+      options={dayOptions}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      required
-    >
-      {daysList.map((day) => <option key={day} value={day}>{day}</option>)}
-    </NativeSelect>
+      onChange={onChange}
+      isSearchable={false}
+      isClearable={false}
+    />
   );
 }
 
@@ -63,6 +73,17 @@ export default function JadwalPage() {
   const { data: schedules = [], isLoading: isJadwalLoading } = useJadwalQuery();
   const { data: teachers = [], isLoading: isGuruLoading } = useGuruQuery();
   const { data: students = [], isLoading: isSiswaLoading } = useSiswaQuery();
+  const { data: groupSchedules, error: groupSchedulesError } = useQuery<GroupSchedule[]>({
+    queryKey: ['weekly-group-schedules', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const response = await fetch('/api/jadwal?category=group');
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+      return body.data;
+    },
+    retry: false
+  });
 
   const createJadwalMutation = useCreateJadwalMutation();
   const updateJadwalMutation = useUpdateJadwalMutation();
@@ -96,14 +117,15 @@ export default function JadwalPage() {
   const [activeDayFilter, setActiveDayFilter] = useState<string>('Semua');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [category, setCategory] = useState<'private' | 'group'>('private');
+  const [groupTeacherId, setGroupTeacherId] = useState('');
   const [groupRoster, setGroupRoster] = useState<string[]>([]);
   const [groupHonor, setGroupHonor] = useState('');
-  const todayWib = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-  const [groupDate, setGroupDate] = useState(todayWib);
+  const [groupDay, setGroupDay] = useState(daysList[0]);
   const [groupTime, setGroupTime] = useState('');
   const isGroup = category === 'group';
   const [editingJadwal, setEditingJadwal] = useState<ScheduleItem | null>(null);
   const [deleteTargetJadwal, setDeleteTargetJadwal] = useState<ScheduleItem | null>(null);
+  const [endTargetGroup, setEndTargetGroup] = useState<GroupSchedule | null>(null);
 
   // Form State for Adding New Schedule
   const [jTeacherId, setJTeacherId] = useState('');
@@ -123,6 +145,11 @@ export default function JadwalPage() {
 
   const teacherOptions = useMemo(
     () => teachers.map((t) => ({ label: `${t.name} (${t.subjects?.join(', ') || 'Umum'})`, value: t.id })),
+    [teachers]
+  );
+  const groupTeacherOptions = useMemo(
+    () => teachers.filter((teacher) => teacher.status === 'Aktif')
+      .map((teacher) => ({ label: teacher.name, value: teacher.id })),
     [teachers]
   );
 
@@ -177,15 +204,26 @@ export default function JadwalPage() {
     return grouped;
   }, [roleFilteredSchedules]);
 
+  const visibleGroupSchedules = (groupSchedules ?? []).filter((schedule) =>
+    (user?.role !== 'teacher' || schedule.teacher_id === currentTeacherId) &&
+    (adminTeacherFilter === 'all' || schedule.teacher_id === adminTeacherFilter)
+  );
+  const groupSchedulesByDay: Record<string, GroupSchedule[]> = {};
+  for (const schedule of visibleGroupSchedules) {
+    const day = daysList[schedule.weekday - 1];
+    (groupSchedulesByDay[day] ??= []).push(schedule);
+  }
+
   const createGroupMutation = useMutation({
     mutationFn: async (form: FormData) => {
-      const response = await fetch('/api/pertemuan-kelompok', {
+      const response = await fetch('/api/jadwal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          teacherId: form.get('teacher'),
+          category: 'group',
+          teacherId: groupTeacherId,
           title: form.get('title'),
-          date: groupDate,
+          weekday: daysList.indexOf(groupDay) + 1,
           time: groupTime,
           honor: Number(form.get('honor')),
           students: groupRoster
@@ -196,15 +234,32 @@ export default function JadwalPage() {
     },
     onSuccess: () => {
       setIsFormOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['weekly-group-schedules'] });
       void queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
       toast.success('Jadwal kelompok berhasil disimpan.');
     }
   });
+  const endGroupMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/jadwal/${encodeURIComponent(id)}?category=group`, { method: 'DELETE' });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+    },
+    onSuccess: () => {
+      setEndTargetGroup(null);
+      void queryClient.invalidateQueries({ queryKey: ['weekly-group-schedules'] });
+      void queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
+      toast.success('Jadwal kelompok dihentikan.');
+    },
+    onError: (error: Error) => toast.error(error.message)
+  });
   const isSavingSchedule = createJadwalMutation.isPending || createGroupMutation.isPending;
+  const canSaveGroup = groupTeacherOptions.some((teacher) => teacher.value === groupTeacherId)
+    && Boolean(groupTime) && groupRoster.length >= 2;
 
   const handleGroupSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (canCreateGroup && groupTime && groupRoster.length >= 2) {
+    if (canCreateGroup && canSaveGroup && !isSavingSchedule) {
       createGroupMutation.mutate(new FormData(event.currentTarget));
     }
   };
@@ -300,8 +355,8 @@ export default function JadwalPage() {
                 {user?.role === 'teacher'
                   ? 'Alokasi waktu bimbingan belajar Anda per hari, siswa bimbingan, dan ruangan kelas.'
                   : user?.role === 'parent'
-                  ? 'Jadwal sesi belajar putra/putri Anda bersama guru pendamping.'
-                  : 'Atur alokasi waktu bimbingan per hari, guru pendamping, dan ruangan kelas.'}
+                    ? 'Jadwal sesi belajar putra/putri Anda bersama guru pendamping.'
+                    : 'Atur alokasi waktu bimbingan per hari, guru pendamping, dan ruangan kelas.'}
               </p>
             </div>
           </div>
@@ -339,9 +394,10 @@ export default function JadwalPage() {
                     setJTeacherId(currentTeacherId);
                   }
                   setCategory(canCreatePrivate ? 'private' : 'group');
+                  setGroupTeacherId('');
                   setGroupRoster([]);
                   setGroupHonor('');
-                  setGroupDate(todayWib);
+                  setGroupDay(daysList[0]);
                   setGroupTime('');
                   createGroupMutation.reset();
                   setIsFormOpen(true);
@@ -358,26 +414,24 @@ export default function JadwalPage() {
         <div className="overflow-x-auto scrollbar-none flex items-center gap-1.5 w-full">
           <button
             onClick={() => setActiveDayFilter('Semua')}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
-              activeDayFilter === 'Semua'
+            className={`px-3 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${activeDayFilter === 'Semua'
                 ? 'bg-emerald-600 text-amber-300 shadow-2xs'
                 : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
-            }`}
+              }`}
           >
-            Semua Hari ({roleFilteredSchedules.length})
+            Semua Hari ({roleFilteredSchedules.length + visibleGroupSchedules.length})
           </button>
           {daysList.map((day) => {
-            const count = (scheduleByDay[day] || []).length;
+            const count = (scheduleByDay[day]?.length ?? 0) + (groupSchedulesByDay[day]?.length ?? 0);
             const isActive = activeDayFilter === day;
             return (
               <button
                 key={day}
                 onClick={() => setActiveDayFilter(day)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
+                className={`px-3 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${isActive
                     ? 'bg-emerald-600 text-amber-300 shadow-2xs'
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
-                }`}
+                  }`}
               >
                 {day} ({count})
               </button>
@@ -404,9 +458,10 @@ export default function JadwalPage() {
             ]}
             onChange={(next) => {
               if (next === 'private') {
+                setGroupTeacherId('');
                 setGroupRoster([]);
                 setGroupHonor('');
-                setGroupDate(todayWib);
+                setGroupDay(daysList[0]);
                 setGroupTime('');
                 createGroupMutation.reset();
               }
@@ -419,21 +474,22 @@ export default function JadwalPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="group-title" required>Nama kelas</Label>
-                <Input id="group-title" name="title" maxLength={100} required />
+                <Input id="group-title" placeholder='Masukkan nama kelas' name="title" maxLength={100} required />
               </div>
               <div>
-                <Label htmlFor="group-teacher" required>Guru</Label>
-                <NativeSelect id="group-teacher" name="teacher" required defaultValue="">
-                  <option value="" disabled>Pilih guru</option>
-                  {teachers.filter((teacher) => teacher.status === 'Aktif').map((teacher) => (
-                    <option key={teacher.id} value={teacher.id}>{teacher.name}</option>
-                  ))}
-                </NativeSelect>
+                <Label id="group-teacher-label" required>Guru</Label>
+                <Select
+                  aria-labelledby="group-teacher-label"
+                  options={groupTeacherOptions}
+                  value={groupTeacherId}
+                  onChange={setGroupTeacherId}
+                  placeholder="Pilih guru"
+                  disabled={isSavingSchedule}
+                />
               </div>
               <div>
-                <Label htmlFor="group-date" required>Tanggal pertemuan</Label>
-                <DatePicker id="group-date" mode="date" value={groupDate}
-                  onChange={(day) => setGroupDate(format(day, 'yyyy-MM-dd'))} />
+                <Label id="group-day-label" required>Hari setiap minggu</Label>
+                <ScheduleDaySelect labelId="group-day-label" value={groupDay} onChange={setGroupDay} />
               </div>
               <div>
                 <Label htmlFor="group-time" required>Jam mulai (WIB)</Label>
@@ -443,10 +499,17 @@ export default function JadwalPage() {
                 <Label htmlFor="group-honor" required>Honor per pertemuan (Rp)</Label>
                 <CurrencyInput id="group-honor" name="honor" value={groupHonor} onValueChange={setGroupHonor} required />
               </div>
-              <div>
-                <Label>Peserta kelas</Label>
-                <Select isMulti value={groupRoster} onChange={(value: string[]) => setGroupRoster(value)}
-                  options={studentOptions} placeholder="Pilih minimal dua siswa" />
+              <div className="sm:col-span-2">
+                <Label id="group-roster-label" required>Peserta kelas</Label>
+                <Select
+                  aria-labelledby="group-roster-label"
+                  isMulti
+                  value={groupRoster}
+                  onChange={setGroupRoster}
+                  options={studentOptions}
+                  placeholder="Pilih minimal dua siswa"
+                  disabled={isSavingSchedule}
+                />
               </div>
               {createGroupMutation.error && (
                 <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{createGroupMutation.error.message}</p>
@@ -482,8 +545,8 @@ export default function JadwalPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <Label htmlFor="schedule-day" required className="text-xs font-bold text-slate-700 mb-1">Pilih Hari:</Label>
-                  <ScheduleDaySelect id="schedule-day" value={jDay} onChange={setJDay} />
+                  <Label id="schedule-day-label" required className="text-xs font-bold text-slate-700 mb-1">Pilih Hari:</Label>
+                  <ScheduleDaySelect labelId="schedule-day-label" value={jDay} onChange={setJDay} />
                 </div>
 
                 <div>
@@ -512,7 +575,7 @@ export default function JadwalPage() {
             <Button variant="outline" size="sm" type="button" disabled={isSavingSchedule} onClick={() => setIsFormOpen(false)}>
               Batal
             </Button>
-            <Button size="sm" type="submit" disabled={isSavingSchedule || (isGroup && (!groupTime || groupRoster.length < 2))}>
+            <Button size="sm" type="submit" disabled={isSavingSchedule || (isGroup && !canSaveGroup)}>
               {isSavingSchedule ? 'Menyimpan…' : 'Simpan Jadwal'}
             </Button>
           </div>
@@ -556,8 +619,8 @@ export default function JadwalPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <Label htmlFor="edit-schedule-day" required className="text-xs font-bold text-slate-700 mb-1">Hari:</Label>
-              <ScheduleDaySelect id="edit-schedule-day" value={editDay} onChange={setEditDay} />
+              <Label id="edit-schedule-day-label" required className="text-xs font-bold text-slate-700 mb-1">Hari:</Label>
+              <ScheduleDaySelect labelId="edit-schedule-day-label" value={editDay} onChange={setEditDay} />
             </div>
 
             <div>
@@ -617,10 +680,41 @@ export default function JadwalPage() {
         )}
       </Modal>
 
+      <Modal
+        isOpen={Boolean(endTargetGroup)}
+        onClose={() => !endGroupMutation.isPending && setEndTargetGroup(null)}
+        title="Hentikan Jadwal Kelompok"
+        icon={AlertTriangle}
+      >
+        {endTargetGroup && (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Jadwal mingguan <strong>{endTargetGroup.title}</strong> akan dihentikan mulai besok.
+              Riwayat pertemuan dan honor tetap tersimpan.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" type="button" disabled={endGroupMutation.isPending}
+                onClick={() => setEndTargetGroup(null)}>Batal</Button>
+              <Button variant="danger" type="button" disabled={endGroupMutation.isPending}
+                onClick={() => endGroupMutation.mutate(endTargetGroup.id)}>Hentikan Jadwal</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {groupSchedulesError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+          Jadwal kelompok gagal dimuat. {groupSchedulesError.message}
+        </p>
+      )}
+
       {/* COMPACT RESPONSIVE SCHEDULE DAY GRID */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         {filteredDays.map((day) => {
-          const daySchedules = scheduleByDay[day] || [];
+          const daySchedules = [
+            ...(scheduleByDay[day] ?? []).map((schedule) => ({ kind: 'private' as const, schedule })),
+            ...(groupSchedulesByDay[day] ?? []).map((schedule) => ({ kind: 'group' as const, schedule }))
+          ].sort((left, right) => left.schedule.start_time.localeCompare(right.schedule.start_time));
 
           return (
             <Card key={day} className="p-3 bg-white border border-slate-200 shadow-2xs space-y-2.5 rounded-2xl flex flex-col justify-between">
@@ -638,7 +732,31 @@ export default function JadwalPage() {
               {/* Day Schedule Items */}
               {daySchedules.length > 0 ? (
                 <div className="space-y-2">
-                  {daySchedules.map((sch) => (
+                  {daySchedules.map(({ kind, schedule: sch }) => kind === 'group' ? (
+                    <div key={`group-${sch.id}`} className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
+                            <Clock className="h-3 w-3" />{sch.start_time.slice(0, 5)}
+                          </span>
+                          <Badge variant="blue" size="sm">Kelompok</Badge>
+                        </div>
+                        {canCreateGroup && (
+                          <Button variant="plain" type="button" className="p-1 text-slate-500 hover:text-rose-700"
+                            title="Hentikan jadwal kelompok" aria-label={`Hentikan jadwal ${sch.title}`}
+                            onClick={() => setEndTargetGroup(sch)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-slate-900">{sch.title}</p>
+                      <p className="text-xs text-slate-600">{sch.teacher_name}</p>
+                      <p className="text-xs text-slate-600">{sch.students.map((student) => student.name).join(', ')}</p>
+                      {sch.honor_amount !== null && canCreateGroup && (
+                        <p className="text-xs font-semibold text-emerald-700">{formatRupiah(sch.honor_amount)} per pertemuan</p>
+                      )}
+                    </div>
+                  ) : (
                     <div
                       key={sch.id}
                       className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 hover:border-emerald-300 hover:bg-emerald-50/20 transition space-y-1.5 group relative"

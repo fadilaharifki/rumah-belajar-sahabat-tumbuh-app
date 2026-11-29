@@ -1,5 +1,6 @@
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/stores/useToastStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 export interface PresensiItem {
   id: string;
@@ -36,6 +37,75 @@ export interface PresensiItem {
 }
 
 export const PRESENSI_QUERY_KEY = ['presensi'];
+
+export interface GroupMeeting {
+  id: string;
+  teacher_id: string;
+  teacher_name: string;
+  title: string;
+  meeting_date: string;
+  start_time: string;
+  approved_at: string | null;
+  paid: boolean;
+  can_record: boolean;
+  students: { id: string; name: string; attendance_id: string | null }[];
+}
+
+export function useGroupMeetingsQuery(month: string, enabled = true) {
+  const user = useAuthStore((state) => state.user);
+  return useQuery<GroupMeeting[]>({
+    queryKey: ['group-meetings', user?.id, month],
+    enabled: enabled && Boolean(user?.id && user.role !== 'parent'),
+    queryFn: async () => {
+      const response = await fetch('/api/presensi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'group', month })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Gagal memuat pertemuan kelompok.');
+      return body.data;
+    },
+    retry: false
+  });
+}
+
+export function useGroupParticipantAttendanceQuery(meeting: GroupMeeting) {
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery<PresensiItem[]>({
+    queryKey: [...PRESENSI_QUERY_KEY, 'group-participants', userId, meeting.id],
+    enabled: Boolean(userId && meeting.can_record),
+    queryFn: async () => {
+      const params = new URLSearchParams({ group_meeting_id: meeting.id, month: meeting.meeting_date.slice(0, 7) });
+      const response = await fetch(`/api/presensi?${params}`);
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Gagal memuat presensi peserta.');
+      return body.data;
+    },
+    retry: false
+  });
+}
+
+export function useRecordGroupAttendanceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, presentStudents, check_in }: { id: string; presentStudents: string[]; check_in: string }) => {
+      const response = await fetch('/api/presensi', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'group', id, presentStudents, check_in })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Gagal mencatat kehadiran kelompok.');
+    },
+    onSuccess: async () => {
+      await Promise.all(['group-meetings', 'presensi', 'presensi-infinite', 'guru-detail', 'approval-list', 'payroll']
+        .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+      toast.success('Kehadiran kelompok berhasil disimpan.');
+    },
+    onError: (error: Error) => toast.error(error.message)
+  });
+}
 
 // Fetch all attendance records with staleTime: 0
 export function usePresensiQuery(teacherId?: string) {
@@ -144,7 +214,9 @@ export function useSubmitSessionLogMutation() {
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
-      toast.success(data?.message || 'Laporan belajar berhasil disubmit! Status sesi menjadi Valid.');
+      queryClient.invalidateQueries({ queryKey: ['approval-list'] });
+      queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
+      toast.success(data?.message || 'Laporan belajar berhasil disimpan dan menunggu persetujuan.');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal mengirim laporan belajar!');
@@ -173,6 +245,8 @@ export function useManualVerifyMutation() {
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      queryClient.invalidateQueries({ queryKey: ['approval-list'] });
+      queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
       toast.info(data?.message || 'Sesi berhasil divalidasi manual oleh Admin!');
     },
     onError: (err: any) => {
@@ -212,6 +286,8 @@ export function useApprovalPresensiMutation() {
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
+      queryClient.invalidateQueries({ queryKey: ['approval-list'] });
+      queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
       toast.success(data?.message || 'Status laporan evaluasi berhasil diperbarui!');
     },
     onError: (err: any) => {
@@ -221,23 +297,22 @@ export function useApprovalPresensiMutation() {
 }
 
 // Delete Attendance Record Mutation
-export function useDeletePresensiMutation() {
+export function useDeletePresensiMutation(category: 'private' | 'group' = 'private') {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/presensi/${id}`, { method: 'DELETE' });
+      const suffix = category === 'group' ? '?category=group' : '';
+      const res = await fetch(`/api/presensi/${encodeURIComponent(id)}${suffix}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error || 'Gagal menghapus rekod presensi');
       }
       return res.json();
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
-      queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
-      queryClient.invalidateQueries({ queryKey: ['payroll'] });
-      toast.error(data?.message || 'Rekod presensi berhasil dihapus.');
+    onSuccess: async (data) => {
+      await Promise.all(['presensi', 'presensi-infinite', 'group-meetings', 'approval-list', 'guru-detail', 'payroll']
+        .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+      toast.success(data?.message || 'Rekod presensi berhasil dihapus.');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal menghapus rekod presensi!');

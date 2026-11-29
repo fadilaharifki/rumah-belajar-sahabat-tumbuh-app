@@ -44,8 +44,9 @@ export async function GET() {
 
   try {
     const { data, error } = await supabase
-      .from('session_logs')
-      .select('*, teachers(id, name, supervisor_id), students(id, name, grade), attendance_records(*)')
+      .from('learning_sessions')
+      .select('*, teachers!fk_session_logs_teacher(id, name, supervisor_id), students!fk_session_logs_student(id, name, grade), attendance_records!fk_session_logs_attendance(*)')
+      .eq('kind', 'journal')
       .order('session_date', { ascending: false });
 
     if (error) throw error;
@@ -145,6 +146,7 @@ export async function POST(request: Request) {
           const { data: activeSchedules, error: scheduleError } = await sessionClient
             .from('schedules')
             .select('id, day_of_week, start_time, end_time, status')
+            .eq('category', 'private')
             .eq('student_id', student_id)
             .eq('status', 'Aktif');
           if (scheduleError) throw scheduleError;
@@ -191,8 +193,9 @@ export async function POST(request: Request) {
 
       if (targetAttId) {
         const { data: logByAtt } = await sessionClient
-          .from('session_logs')
+          .from('learning_sessions')
           .select('id')
+          .eq('kind', 'journal')
           .eq('attendance_id', targetAttId)
           .maybeSingle();
         existingLog = logByAtt;
@@ -200,8 +203,9 @@ export async function POST(request: Request) {
 
       if (!existingLog && !currentAtt?.group_meeting_id) {
         const { data: logByTeacherStudentDate } = await sessionClient
-          .from('session_logs')
+          .from('learning_sessions')
           .select('id')
+          .eq('kind', 'journal')
           .eq('teacher_id', teacher_id)
           .eq('student_id', student_id)
           .eq('session_date', sDate)
@@ -211,6 +215,7 @@ export async function POST(request: Request) {
       }
 
       const payload = {
+        kind: 'journal',
         attendance_id: targetAttId || null,
         teacher_id,
         student_id,
@@ -227,8 +232,9 @@ export async function POST(request: Request) {
 
       if (existingLog) {
         const { data: updated, error: updateErr } = await sessionClient
-          .from('session_logs')
+          .from('learning_sessions')
           .update(payload)
+          .eq('kind', 'journal')
           .eq('id', existingLog.id)
           .select()
           .single();
@@ -237,7 +243,7 @@ export async function POST(request: Request) {
         logData = updated;
       } else {
         const { data: inserted, error: insertErr } = await sessionClient
-          .from('session_logs')
+          .from('learning_sessions')
           .insert([payload])
           .select()
           .single();

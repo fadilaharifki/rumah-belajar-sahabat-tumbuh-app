@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   ClipboardCheck,
   CheckCircle2,
@@ -30,14 +30,17 @@ import { useAbility } from '@/hooks/useAbility';
 import {
   useApprovalListQuery,
   useExecuteApprovalMutation,
-  ApprovalItem
+  useGroupApprovalMutation,
+  type ApprovalItem,
+  type GroupReviewStatus,
+  type GroupApprovalItem
 } from '@/hooks/queries/useApprovalQueries';
 import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
-import { GroupMeetings } from '@/components/organisms/GroupMeetings';
 import { Card } from '@/components/atoms/Card';
 import { Textarea } from '@/components/atoms/Textarea';
 import { Label } from '@/components/atoms/Label';
 import { Button } from '@/components/atoms/Button';
+import { Checkbox } from '@/components/atoms/Checkbox';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Input } from '@/components/atoms/Input';
@@ -61,6 +64,147 @@ function approvalHonorLabel(item: ApprovalItem) {
   return item.honor_amount == null ? 'Honor belum tersedia' : formatRupiah(item.honor_amount);
 }
 
+function GroupRoster({ students }: { students: GroupApprovalItem['students'] }) {
+  const presentCount = students.filter((student) => student.attendance_id).length;
+  return (
+    <details className="mt-1 text-xs text-slate-600">
+      <summary className="cursor-pointer">{presentCount} dari {students.length} siswa hadir</summary>
+      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+        {students.map((student) => (
+          <li key={student.id}>{student.name} · {student.attendance_id ? 'Hadir' : 'Belum dicatat'}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function GroupApprovalStatus({ item }: { item: GroupApprovalItem }) {
+  if (item.paid) return <Badge variant="slate" size="sm">Periode lunas</Badge>;
+  if (item.status === 'Valid') return <Badge variant="emerald" size="sm">Valid</Badge>;
+  if (item.status === 'NeedRevision') return <Badge variant="amber" size="sm">Perlu revisi</Badge>;
+  if (item.status === 'Invalid') return <Badge variant="rose" size="sm">Ditolak</Badge>;
+  return <Badge variant="blue" size="sm">Menunggu ACC</Badge>;
+}
+
+const groupEvaluationLabels = {
+  PendingApproval: 'Menunggu ACC',
+  NeedRevision: 'Perlu revisi',
+  Invalid: 'Ditolak',
+  Valid: 'Valid',
+  ManualVerified: 'Valid',
+  CheckIn: 'Check-in'
+} satisfies Record<ApprovalItem['status'], string>;
+
+function GroupEvaluationModal({ item, onClose }: { item: GroupApprovalItem; onClose: () => void }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [noteAction, setNoteAction] = useState<Exclude<GroupReviewStatus, 'Valid'> | null>(null);
+  const [notes, setNotes] = useState('');
+  const review = useGroupApprovalMutation();
+  const readOnly = item.paid || !item.evaluations.length;
+  const selectedIds = item.evaluations.filter((evaluation) => selected.includes(evaluation.id)).map((evaluation) => evaluation.id);
+  const selectedCount = selectedIds.length;
+  const allSelected = selectedCount > 0 && selectedCount === item.evaluations.length;
+  const validCount = item.evaluations.filter(({ status }) => status === 'Valid' || status === 'ManualVerified').length;
+  const status = noteAction ?? 'Valid';
+  const submitLabel = status === 'Valid' ? 'Setujui' : status === 'NeedRevision' ? 'Kirim revisi' : 'Konfirmasi tolak';
+  const changeNoteAction = (action: typeof noteAction) => {
+    setNoteAction(action);
+    setNotes('');
+  };
+  const close = () => { if (!review.isPending) onClose(); };
+
+  return (
+    <Modal isOpen title={item.title} subtitle={`${item.teacher.name} · ${item.date}`} maxWidth="lg" onClose={close}>
+      <form className="space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        if (readOnly || !selectedIds.length || review.isPending || (status === 'NeedRevision' && !notes.trim())) return;
+        review.mutate({ id: item.id, attendanceIds: selectedIds, status, notes: notes.trim() || undefined },
+          { onSuccess: onClose });
+      }}>
+        {item.evaluations.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            {!readOnly && (
+              <Label className="mb-0" contentClassName="flex items-center gap-2">
+                <Checkbox checked={allSelected} disabled={review.isPending}
+                  onChange={(event) => setSelected(event.target.checked ? item.evaluations.map(({ id }) => id) : [])} />
+                Pilih semua
+              </Label>
+            )}
+            <span className="font-medium text-slate-600">
+              {validCount} dari {item.evaluations.length} evaluasi valid
+            </span>
+          </div>
+        )}
+        {item.evaluations.length > 0 && <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+          {item.evaluations.map((evaluation) => (
+            <li key={evaluation.id} className={`px-3 py-2.5 ${selected.includes(evaluation.id) ? 'bg-emerald-50/70' : ''}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="mb-0" contentClassName="flex items-center gap-2">
+                  {!readOnly && <Checkbox checked={selected.includes(evaluation.id)} disabled={review.isPending}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setSelected((ids) => checked ? [...ids, evaluation.id] : ids.filter((id) => id !== evaluation.id));
+                    }} />}
+                  {evaluation.student.name}
+                </Label>
+                <Badge size="sm" variant={evaluation.status === 'Valid' || evaluation.status === 'ManualVerified' ? 'emerald'
+                  : evaluation.status === 'NeedRevision' ? 'amber' : evaluation.status === 'Invalid' ? 'rose' : 'blue'}>
+                  {groupEvaluationLabels[evaluation.status]}
+                </Badge>
+              </div>
+              {evaluation.session_log && (
+                <details className="mt-1.5 text-xs text-slate-600">
+                  <summary className="cursor-pointer text-emerald-700">Lihat evaluasi</summary>
+                  <p className="mt-1 whitespace-pre-wrap"><strong>Materi</strong> {evaluation.session_log.activities.replace(/<[^>]*>/g, ' ')}</p>
+                  <p className="mt-1 whitespace-pre-wrap"><strong>Hasil</strong> {evaluation.session_log.notes.replace(/<[^>]*>/g, ' ')}</p>
+                  {evaluation.approval_notes && <p className="mt-1">{evaluation.approval_notes}</p>}
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>}
+        {!item.evaluations.length && <p className="text-xs text-slate-600">Belum ada evaluasi peserta yang bisa ditinjau.</p>}
+        {!readOnly && noteAction && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <Label htmlFor="group-review-notes" required={noteAction === 'NeedRevision'}>
+              {noteAction === 'NeedRevision' ? 'Catatan revisi' : 'Alasan penolakan (opsional)'}
+            </Label>
+            <Textarea id="group-review-notes" value={notes} onChange={(event) => setNotes(event.target.value)}
+              rows={2} maxLength={2000} disabled={review.isPending} required={noteAction === 'NeedRevision'} />
+          </div>
+        )}
+        {!readOnly && <p className="text-xs text-slate-600" aria-live="polite">
+          {selectedCount ? `${selectedCount} siswa dipilih` : 'Centang siswa untuk meninjau evaluasi.'}
+        </p>}
+        {item.paid && <p className="text-xs text-slate-600">Rekap periode ini sudah lunas.</p>}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+          {readOnly ? (
+            <Button type="button" variant="outline" size="sm" onClick={close}>Tutup</Button>
+          ) : (
+            <>
+              {noteAction ? (
+                <Button type="button" variant="ghost" size="sm" disabled={review.isPending}
+                  onClick={() => changeNoteAction(null)}>Kembali</Button>
+              ) : (
+                <>
+                  <Button type="button" variant="ghost" size="sm" disabled={!selectedCount || review.isPending}
+                    onClick={() => changeNoteAction('NeedRevision')}>Minta revisi</Button>
+                  <Button type="button" variant="ghost" size="sm" className="text-rose-700 hover:text-rose-900"
+                    disabled={!selectedCount || review.isPending} onClick={() => changeNoteAction('Invalid')}>Tolak</Button>
+                </>
+              )}
+              <Button type="submit" size="sm" variant={noteAction === 'Invalid' ? 'danger' : noteAction ? 'secondary' : 'primary'}
+                disabled={!selectedCount || review.isPending || (status === 'NeedRevision' && !notes.trim())}>
+                {review.isPending ? 'Menyimpan…' : submitLabel}
+              </Button>
+            </>
+          )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function ApprovalEvaluasiPage() {
   const { user } = useAuthStore();
   const { can } = useAbility();
@@ -77,7 +221,7 @@ export default function ApprovalEvaluasiPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // TanStack Query for approval items scoped to supervisor
-  const { data: approvalResponse, isLoading, refetch } = useApprovalListQuery({
+  const { data: approvalResponse, error, isLoading, refetch } = useApprovalListQuery({
     status: activeTab,
     month: selectedMonth,
     teacherId: selectedTeacherId
@@ -85,6 +229,7 @@ export default function ApprovalEvaluasiPage() {
 
   const { data: teachers = [] } = useGuruQuery();
   const executeApprovalMutation = useExecuteApprovalMutation();
+  const [groupReviewItem, setGroupReviewItem] = useState<GroupApprovalItem | null>(null);
 
   // Modal States
   const [detailModalItem, setDetailModalItem] = useState<ApprovalItem | null>(null);
@@ -95,19 +240,17 @@ export default function ApprovalEvaluasiPage() {
   const [rejectNotes, setRejectNotes] = useState('');
 
   const rawList = approvalResponse?.data || [];
-  const counts = (approvalResponse?.counts as any) || { pending: 0, revision: 0, valid: 0, invalid: 0, total: 0 };
-
-  // Filter by local search query (nama guru / nama siswa)
-  const displayList = useMemo(() => {
-    if (!searchQuery.trim()) return rawList;
-    const q = searchQuery.toLowerCase().trim();
-    return rawList.filter(
-      (item) =>
-        item.teacher.name.toLowerCase().includes(q) ||
-        item.student.name.toLowerCase().includes(q) ||
-        (item.session_log?.activities || '').toLowerCase().includes(q)
-    );
-  }, [rawList, searchQuery]);
+  const counts = approvalResponse?.counts ?? { pending: 0, revision: 0, valid: 0, invalid: 0, total: 0 };
+  const search = searchQuery.toLowerCase().trim();
+  const displayList = search ? rawList.filter((item) => {
+    if (item.teacher.name.toLowerCase().includes(search)) return true;
+    if (item.kind === 'group_meeting') {
+      return item.title.toLowerCase().includes(search) ||
+        item.students.some((student) => student.name.toLowerCase().includes(search));
+    }
+    return item.student.name.toLowerCase().includes(search) ||
+      (item.session_log?.activities || '').toLowerCase().includes(search);
+  }) : rawList;
 
   // Handlers for approval actions
   const handleConfirmApprove = async () => {
@@ -164,8 +307,6 @@ export default function ApprovalEvaluasiPage() {
 
   return (
     <div className="space-y-3.5">
-      <GroupMeetings mode="approval" month={selectedMonth} />
-
       {/* 1. Header & Hierarchy Scope Indicator */}
       <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
         <div className="flex items-start justify-between gap-2.5 sm:gap-3 border-b border-slate-100 pb-3">
@@ -184,8 +325,8 @@ export default function ApprovalEvaluasiPage() {
               </div>
               <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-1 leading-relaxed">
                 {isOwner
-                  ? 'Meninjau seluruh laporan evaluasi hasil belajar siswa dari semua pengajar.'
-                  : 'Meninjau dan memvalidasi laporan evaluasi khusus dari guru-guru binaan Anda.'}
+                  ? 'Tinjau jurnal siswa dan persetujuan honor kelompok dari semua pengajar.'
+                  : 'Tinjau jurnal siswa dan persetujuan honor kelompok dari guru binaan Anda.'}
               </p>
             </div>
           </div>
@@ -235,7 +376,7 @@ export default function ApprovalEvaluasiPage() {
               <AlertCircle className="w-4 h-4 text-orange-600" />
             </div>
             <div className="text-xl font-extrabold text-orange-900 mt-1 font-mono">
-              {counts.revision || 0}
+              {counts.revision}
             </div>
             <span className="text-[10px] text-orange-700">Diberi catatan revisi</span>
           </button>
@@ -285,7 +426,7 @@ export default function ApprovalEvaluasiPage() {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-700">Semua Laporan</span>
+              <span className="text-[11px] font-bold text-slate-700">Semua Sesi</span>
               <FileText className="w-4 h-4 text-slate-500" />
             </div>
             <div className="flex items-baseline justify-between sm:block mt-1">
@@ -303,7 +444,7 @@ export default function ApprovalEvaluasiPage() {
             <div className="w-full sm:flex-1">
               <Input
                 icon={Search}
-                placeholder="Cari guru, siswa, atau materi..."
+                placeholder="Cari guru, siswa, kelas, atau materi..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -341,20 +482,25 @@ export default function ApprovalEvaluasiPage() {
       {/* 4. Table Data & Cards */}
       {isLoading ? (
         <SkeletonTable rows={5} />
+      ) : error ? (
+        <Card className="space-y-3 p-4">
+          <p role="alert" className="text-sm text-rose-700">{error.message}</p>
+          <Button size="sm" type="button" variant="outline" onClick={() => void refetch()}>Coba lagi</Button>
+        </Card>
       ) : displayList.length === 0 ? (
         <Card className="p-12 text-center text-slate-400 space-y-2 bg-white border border-slate-200">
           <ClipboardCheck className="w-10 h-10 mx-auto text-slate-300" />
           <h3 className="font-bold text-sm text-slate-700">
             {activeTab === 'pending'
-              ? `Tidak ada laporan yang menunggu approval di periode ${monthLabel}. 🎉`
+              ? `Tidak ada sesi yang menunggu persetujuan di periode ${monthLabel}.`
               : activeTab === 'valid'
-              ? `Belum ada laporan disetujui di periode ${monthLabel}.`
+              ? `Belum ada sesi yang disetujui di periode ${monthLabel}.`
               : activeTab === 'invalid'
               ? `Tidak ada laporan yang ditolak di periode ${monthLabel}.`
               : `Belum ada data evaluasi di periode ${monthLabel}.`}
           </h3>
           <p className="text-xs text-slate-400">
-            {approvalResponse?.message || 'Semua laporan evaluasi telah diproses dengan tuntas.'}
+            {approvalResponse?.message}
           </p>
         </Card>
       ) : (
@@ -362,6 +508,26 @@ export default function ApprovalEvaluasiPage() {
           {/* Mobile Card List (md:hidden) */}
           <div className="md:hidden space-y-3">
             {displayList.map((item) => {
+              if (item.kind === 'group_meeting') {
+                return (
+                  <Card key={`group-${item.id}`} className="space-y-3 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge variant="blue" size="sm">Pertemuan kelompok</Badge>
+                      <GroupApprovalStatus item={item} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">{item.title}</p>
+                      <p className="text-xs text-slate-600">{item.teacher.name} · {format(new Date(item.date), 'dd MMM yyyy', { locale: localeID })} · {item.check_in.slice(0, 5)} WIB</p>
+                      <GroupRoster students={item.students} />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-xs text-emerald-700">{formatRupiah(item.honor_amount)} / pertemuan</strong>
+                      <Button size="sm" variant="outline" onClick={() => setGroupReviewItem(item)}>Tinjau evaluasi</Button>
+                    </div>
+                  </Card>
+                );
+              }
+
               const isPending = item.status === 'PendingApproval';
               const isRevision = item.status === 'NeedRevision';
               const isValid = item.status === 'Valid' || item.status === 'ManualVerified';
@@ -436,6 +602,7 @@ export default function ApprovalEvaluasiPage() {
                         <span>{statusConfig.label}</span>
                       </span>
                     </div>
+                    <Badge variant="slate" size="sm">Jurnal siswa</Badge>
 
                     {/* Notes Callout if Revision or Rejection (Directly under header) */}
                     {(isRevision || isInvalid) && item.approval_notes && (
@@ -551,13 +718,42 @@ export default function ApprovalEvaluasiPage() {
                   <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider select-none">
                     <th className="px-4 py-3.5 w-[200px]">Tanggal & Sesi</th>
                     <th className="px-4 py-3.5 min-w-[180px]">Guru Pengajar</th>
-                    <th className="px-4 py-3.5 min-w-[180px]">Siswa Bimbingan</th>
+                    <th className="px-4 py-3.5 min-w-[180px]">Siswa / Kelas</th>
                     <th className="px-4 py-3.5 w-[200px]">Status Approval</th>
                     <th className="px-4 py-3.5 w-[240px] text-right">Aksi Review</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {displayList.map((item) => {
+                    if (item.kind === 'group_meeting') {
+                      return (
+                        <tr key={`group-${item.id}`} className="hover:bg-slate-50/80">
+                          <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                            <p className="font-bold text-slate-900">{format(new Date(item.date), 'dd MMM yyyy', { locale: localeID })}</p>
+                            <p className="mt-1 text-slate-500">{item.check_in.slice(0, 5)} WIB</p>
+                            <Badge variant="blue" size="sm" className="mt-1.5">Pertemuan kelompok</Badge>
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <div className="flex items-center gap-2.5">
+                              <Avatar src={item.teacher.photo_url} name={item.teacher.name} size="md" />
+                              <div>
+                                <p className="font-bold text-slate-900">{item.teacher.name}</p>
+                                <p className="mt-1 text-emerald-700">{formatRupiah(item.honor_amount)} / pertemuan</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 align-top">
+                            <p className="font-bold text-slate-900">{item.title}</p>
+                            <GroupRoster students={item.students} />
+                          </td>
+                          <td className="px-4 py-3.5 align-top whitespace-nowrap"><GroupApprovalStatus item={item} /></td>
+                          <td className="px-4 py-3.5 text-right align-top">
+                            <Button size="sm" variant="outline" onClick={() => setGroupReviewItem(item)}>Tinjau evaluasi</Button>
+                          </td>
+                        </tr>
+                      );
+                    }
+
                     const isPending = item.status === 'PendingApproval';
                     const isRevision = item.status === 'NeedRevision';
                     const isValid = item.status === 'Valid' || item.status === 'ManualVerified';
@@ -587,6 +783,7 @@ export default function ApprovalEvaluasiPage() {
                             <span>{timeStr}</span>
                           </div>
                           <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                            <Badge variant="slate" size="sm">Jurnal siswa</Badge>
                             {item.session_log && (
                               <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-extrabold text-[10px] border border-indigo-200/80">
                                 Pertemuan #{item.session_log.session_number}
@@ -759,6 +956,9 @@ export default function ApprovalEvaluasiPage() {
       )}
 
       {/* 5. MODAL: KONFIRMASI APPROVAL (ACC) */}
+      {groupReviewItem && (
+        <GroupEvaluationModal key={groupReviewItem.id} item={groupReviewItem} onClose={() => setGroupReviewItem(null)} />
+      )}
       <Modal
         isOpen={!!approveConfirmItem}
         onClose={() => setApproveConfirmItem(null)}
@@ -776,7 +976,7 @@ export default function ApprovalEvaluasiPage() {
               <div>• Status sesi berubah menjadi <strong className="text-emerald-800">Valid</strong>.</div>
               <div>
                 {approveConfirmItem.group_meeting_id
-                  ? 'Honor kelas disetujui secara terpisah di Pertemuan kelompok.'
+                  ? 'Honor kelas masuk setelah semua evaluasi peserta yang hadir valid.'
                   : approveConfirmItem.honor_amount == null
                     ? 'Nominal honor belum tersedia untuk laporan ini.'
                     : `Honor privat ${formatRupiah(approveConfirmItem.honor_amount)} masuk ke rekap yang belum lunas.`}

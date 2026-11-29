@@ -131,7 +131,7 @@ export const apiService = {
   async getSessionLogs() {
     if (!isSupabaseConfigured) return [];
     try {
-      const { data } = await supabase.from('session_logs').select('*').order('session_date', { ascending: false });
+      const { data } = await supabase.from('learning_sessions').select('*').eq('kind', 'journal').order('session_date', { ascending: false });
       return data || [];
     } catch {
       return [];
