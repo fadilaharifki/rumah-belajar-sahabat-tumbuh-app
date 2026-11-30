@@ -33,6 +33,12 @@ export const ALL_CRUD_PERMISSIONS: PermissionItem[] = [
   { key: 'jadwal:update', label: 'Update (Mengedit Jam & Pengajar)', group: 'Jadwal Ngajar & Sesi' },
   { key: 'jadwal:delete', label: 'Delete (Menghapus Sesi Jadwal)', group: 'Jadwal Ngajar & Sesi' },
 
+  // Kelompok
+  { key: 'kelompok:read', label: 'Melihat Daftar dan Detail Kelompok', group: 'Kelompok' },
+  { key: 'kelompok:create', label: 'Menambah Kelompok', group: 'Kelompok' },
+  { key: 'kelompok:update', label: 'Mengelola Anggota Kelompok', group: 'Kelompok' },
+  { key: 'kelompok:soft_delete', label: 'Arsipkan Kelompok (Soft Delete)', group: 'Kelompok' },
+
   // Guru
   { key: 'guru:read', label: 'Read (Melihat Data Guru)', group: 'Data Guru / Pengajar' },
   { key: 'guru:create', label: 'Create (Menambah Guru Baru)', group: 'Data Guru / Pengajar' },

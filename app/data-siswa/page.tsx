@@ -27,6 +27,7 @@ import { useWaliQuery } from '@/hooks/queries/useWaliQueries';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
+import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
@@ -38,6 +39,7 @@ import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable, Skeleton } from '@/components/atoms/Skeleton';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
+import { StudentSessionRates } from '@/components/organisms/StudentSessionRates';
 import { formatWaUrl } from '@/utils/formatters';
 
 function formatRichContent(text?: string): string {
@@ -51,6 +53,7 @@ export default function DataSiswaPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { can } = useAbility();
+  const canManageRates = user?.role === 'admin' || user?.role === 'staff';
 
   const [sorting, setSorting] = useState<SortingState>([]);
   const activeSortBy = sorting[0]?.id;
@@ -85,6 +88,8 @@ export default function DataSiswaPage() {
   const [globalFilter, setGlobalFilter] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
+  const [editSection, setEditSection] = useState<'profile' | 'rates'>('profile');
+  const showEditRates = canManageRates && editSection === 'rates';
   const [deleteTargetStudent, setDeleteTargetStudent] = useState<StudentItem | null>(null);
 
   // Photo Upload Loading State for Form Disabling
@@ -196,6 +201,7 @@ export default function DataSiswaPage() {
 
   const handleEditClick = (std: StudentItem) => {
     setEditingStudent(std);
+    setEditSection('profile');
     setEditName(std.name);
     setEditGrade(std.grade);
     setEditParentId(std.parent_id || '');
@@ -249,24 +255,22 @@ export default function DataSiswaPage() {
       cols.push({
         id: 'select',
         header: () => (
-          <input
-            type="checkbox"
+          <Checkbox
+            aria-label="Pilih semua baris"
             checked={students.length > 0 && selectedIds.length === students.length}
             onChange={() => toggleSelectAll(students)}
-            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
           />
         ),
         cell: ({ row }) => (
           <div onClick={(e) => e.stopPropagation()} className="flex items-center">
-            <input
-              type="checkbox"
+            <Checkbox
+              aria-label={`Pilih ${row.original.name}`}
               checked={selectedIds.includes(row.original.id)}
               onChange={(e) => {
                 e.stopPropagation();
                 toggleSelectOne(row.original.id);
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
             />
           </div>
         )
@@ -729,7 +733,7 @@ export default function DataSiswaPage() {
                 <div className="flex items-center justify-between">
                   <Label required>Tautan Orang Tua / Wali Siswa:</Label>
                   <div className="flex gap-2">
-                    <button
+                    <Button variant="plain"
                       type="button"
                       disabled={isUploadingPhoto}
                       onClick={() => setParentMode('select')}
@@ -739,8 +743,8 @@ export default function DataSiswaPage() {
                         }`}
                     >
                       Pilih Yang Ada
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="plain"
                       type="button"
                       disabled={isUploadingPhoto}
                       onClick={() => setParentMode('new')}
@@ -750,7 +754,7 @@ export default function DataSiswaPage() {
                         }`}
                     >
                       + Buat Wali Baru
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -809,10 +813,28 @@ export default function DataSiswaPage() {
         icon={Edit3}
         maxWidth="2xl"
       >
-        <div className="space-y-4">
+        {canManageRates && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Bagian edit siswa">
+            <Button type="button" size="sm" variant={showEditRates ? 'outline' : 'primary'}
+              aria-pressed={!showEditRates} onClick={() => setEditSection('profile')}>
+              Data Siswa
+            </Button>
+            <Button type="button" size="sm" variant={showEditRates ? 'primary' : 'outline'}
+              aria-pressed={showEditRates} disabled={isUploadingPhoto || updateSiswaMutation.isPending}
+              onClick={() => setEditSection('rates')}>
+              Tarif Privat
+            </Button>
+          </div>
+        )}
+
+        {showEditRates && editingStudent && (
+          <StudentSessionRates key={editingStudent.id} studentId={editingStudent.id} />
+        )}
+
+        <div className="space-y-4" hidden={showEditRates}>
           <ImageUpload currentImageUrl={editAvatarUrl} onImageUploaded={setEditAvatarUrl} onUploadingChange={setIsUploadingPhoto} />
 
-          <form onSubmit={handleEditSubmit} className="space-y-4">
+          <form id="edit-student-profile" onSubmit={handleEditSubmit} className="space-y-4">
             <div>
               <Label required>Nama Lengkap Siswa:</Label>
               <Input required value={editName} onChange={(e) => setEditName(e.target.value)} disabled={isUploadingPhoto} />
@@ -858,16 +880,16 @@ export default function DataSiswaPage() {
                 minHeight="90px"
               />
             </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <Button variant="outline" size="sm" type="button" onClick={() => setEditingStudent(null)} disabled={isUploadingPhoto} className="h-9 px-4 text-xs font-bold rounded-xl">
-                Batal
-              </Button>
-              <Button variant="primary" size="sm" type="submit" disabled={updateSiswaMutation.isPending || isUploadingPhoto} className="h-9 px-5 text-xs font-bold rounded-xl shadow-md">
-                {isUploadingPhoto ? 'Mengunggah Foto...' : updateSiswaMutation.isPending ? 'Menyimpan...' : 'Simpan Perubahan'}
-              </Button>
-            </div>
           </form>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button variant="outline" size="sm" type="button" onClick={() => setEditingStudent(null)} disabled={isUploadingPhoto} className="h-9 px-4 text-xs font-bold rounded-xl">
+              Batal
+            </Button>
+            <Button variant="primary" size="sm" type="submit" form="edit-student-profile" disabled={updateSiswaMutation.isPending || isUploadingPhoto} className="h-9 px-5 text-xs font-bold rounded-xl shadow-md">
+              {isUploadingPhoto ? 'Mengunggah Foto...' : updateSiswaMutation.isPending ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </Button>
+          </div>
         </div>
       </Modal>
 
@@ -1027,8 +1049,8 @@ export default function DataSiswaPage() {
                   <div className="flex items-center justify-between gap-3 min-w-0">
                     <div className="flex items-center gap-3 min-w-0">
                       {isBulkMode && (
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          aria-label={`Pilih ${std.name}`}
                           checked={selectedIds.includes(std.id)}
                           onChange={(e) => {
                             e.stopPropagation();

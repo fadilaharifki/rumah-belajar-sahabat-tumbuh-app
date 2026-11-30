@@ -25,6 +25,8 @@ import { useUsersQuery } from '@/hooks/queries/useUsersQueries';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
+import { NativeSelect } from '@/components/atoms/NativeSelect';
+import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
@@ -99,7 +101,6 @@ export default function DataGuruPage() {
   const [tName, setTName] = useState('');
   const [tEmail, setTEmail] = useState('');
   const [tPhone, setTPhone] = useState('');
-  const [tRate, setTRate] = useState(20000);
   const [tPhoto, setTPhoto] = useState('');
   const [tSubjects, setTSubjects] = useState('Matematika, IPA');
   const [tSupervisorId, setTSupervisorId] = useState('');
@@ -108,7 +109,6 @@ export default function DataGuruPage() {
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
-  const [editRate, setEditRate] = useState(20000);
   const [editPhoto, setEditPhoto] = useState('');
   const [editSubjects, setEditSubjects] = useState('');
   const [editSupervisorId, setEditSupervisorId] = useState('');
@@ -144,7 +144,6 @@ export default function DataGuruPage() {
       name: tName,
       email: tEmail,
       phone: tPhone,
-      session_rate: Number(tRate),
       photo_url: tPhoto,
       subjects: subjectList,
       supervisor_id: tSupervisorId || null
@@ -162,7 +161,6 @@ export default function DataGuruPage() {
     setTName('');
     setTEmail('');
     setTPhone('');
-    setTRate(20000);
     setTPhoto('');
     setTSubjects('Matematika, IPA');
     setTSupervisorId('');
@@ -207,7 +205,6 @@ export default function DataGuruPage() {
     setEditName(guru.name);
     setEditEmail(guru.email);
     setEditPhone(guru.phone);
-    setEditRate(guru.session_rate || 20000);
     setEditPhoto(guru.photo_url || guru.avatar_url || '');
     setEditSubjects(Array.isArray(guru.subjects) ? guru.subjects.join(', ') : 'Umum, Pendampingan');
     setEditSupervisorId(guru.supervisor_id || '');
@@ -226,7 +223,6 @@ export default function DataGuruPage() {
       name: editName,
       email: editEmail,
       phone: editPhone,
-      session_rate: Number(editRate),
       photo_url: editPhoto,
       subjects: subjectList,
       supervisor_id: editSupervisorId || null
@@ -242,24 +238,22 @@ export default function DataGuruPage() {
       cols.push({
         id: 'select',
         header: () => (
-          <input
-            type="checkbox"
+          <Checkbox
+            aria-label="Pilih semua baris"
             checked={teachers.length > 0 && selectedIds.length === teachers.length}
             onChange={() => toggleSelectAll(teachers)}
-            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
           />
         ),
         cell: ({ row }) => (
           <div onClick={(e) => e.stopPropagation()} className="flex items-center">
-            <input
-              type="checkbox"
+            <Checkbox
+              aria-label={`Pilih ${row.original.name}`}
               checked={selectedIds.includes(row.original.id)}
               onChange={(e) => {
                 e.stopPropagation();
                 toggleSelectOne(row.original.id);
               }}
               onClick={(e) => e.stopPropagation()}
-              className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
             />
           </div>
         )
@@ -332,29 +326,6 @@ export default function DataGuruPage() {
               <span className="underline decoration-emerald-300 underline-offset-2 truncate">{info.row.original.phone}</span>
             </a>
           </div>
-        )
-      },
-      {
-        accessorKey: 'session_rate',
-        header: ({ column }) => (
-          <button
-            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
-            className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-xs hover:text-emerald-700 cursor-pointer"
-          >
-            <span>Honor Per Sesi</span>
-            {column.getIsSorted() === 'asc' ? (
-              <ArrowUp className="w-3.5 h-3.5 text-emerald-600" />
-            ) : column.getIsSorted() === 'desc' ? (
-              <ArrowDown className="w-3.5 h-3.5 text-emerald-600" />
-            ) : (
-              <ArrowUpDown className="w-3 h-3 text-slate-400" />
-            )}
-          </button>
-        ),
-        cell: (info) => (
-          <span className="font-bold text-emerald-800 font-mono">
-            Rp {(info.getValue() as number || 20000).toLocaleString('id-ID')}
-          </span>
         )
       },
       {
@@ -487,7 +458,7 @@ export default function DataGuruPage() {
               Data Guru & Pengajar Pendamping
             </h1>
             <p className="text-xs text-slate-500 font-medium hidden md:block">
-              Daftar pengajar, tarif honor per sesi, dan integrasi akun.
+              Daftar pengajar dan akun yang terkait.
             </p>
           </div>
         </div>
@@ -702,10 +673,6 @@ export default function DataGuruPage() {
                 <Input required type="number" value={tPhone} onChange={(e) => setTPhone(e.target.value)} placeholder="081234567890" disabled={isUploadingPhoto} />
               </div>
 
-              <div>
-                <Label required>Tarif Honor Per Sesi</Label>
-                <Input required type="currency" value={tRate} onChange={(e) => setTRate(Number(e.target.value))} placeholder="85.000" disabled={isUploadingPhoto} />
-              </div>
             </div>
 
             <div>
@@ -714,12 +681,13 @@ export default function DataGuruPage() {
             </div>
 
             <div>
-              <Label>Supervisor / Atasan Pembimbing (Approval Evaluasi)</Label>
-              <select
+              <Label htmlFor="new-teacher-supervisor">Supervisor / Atasan Pembimbing (Approval Evaluasi)</Label>
+              <NativeSelect
+                id="new-teacher-supervisor"
                 value={tSupervisorId}
                 onChange={(e) => setTSupervisorId(e.target.value)}
                 disabled={isUploadingPhoto}
-                className="w-full h-10 px-3 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="h-10"
               >
                 <option value="">-- Langsung Pemilik Utama (Default) --</option>
                 {supervisorList.map((sup) => (
@@ -727,7 +695,7 @@ export default function DataGuruPage() {
                     {sup.full_name} ({sup.category})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <p className="text-[10px] text-slate-500 mt-1">Laporan evaluasi guru ini akan diteruskan ke atasan ini untuk diverifikasi.</p>
             </div>
 
@@ -773,10 +741,6 @@ export default function DataGuruPage() {
                 <Input required type="number" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} disabled={isUploadingPhoto} />
               </div>
 
-              <div>
-                <Label required>Honor Per Sesi</Label>
-                <Input required type="currency" value={editRate} onChange={(e) => setEditRate(Number(e.target.value))} disabled={isUploadingPhoto} />
-              </div>
             </div>
 
             <div>
@@ -785,12 +749,13 @@ export default function DataGuruPage() {
             </div>
 
             <div>
-              <Label>Supervisor / Atasan Pembimbing (Approval Evaluasi)</Label>
-              <select
+              <Label htmlFor="edit-teacher-supervisor">Supervisor / Atasan Pembimbing (Approval Evaluasi)</Label>
+              <NativeSelect
+                id="edit-teacher-supervisor"
                 value={editSupervisorId}
                 onChange={(e) => setEditSupervisorId(e.target.value)}
                 disabled={isUploadingPhoto}
-                className="w-full h-10 px-3 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="h-10"
               >
                 <option value="">-- Langsung Pemilik Utama (Default) --</option>
                 {supervisorList.map((sup) => (
@@ -798,7 +763,7 @@ export default function DataGuruPage() {
                     {sup.full_name} ({sup.category})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <p className="text-[10px] text-slate-500 mt-1">Laporan evaluasi guru ini akan diteruskan ke atasan ini untuk diverifikasi.</p>
             </div>
 

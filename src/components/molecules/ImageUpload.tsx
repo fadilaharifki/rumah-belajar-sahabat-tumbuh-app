@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Button } from '../atoms/Button';
+import { Input } from '../atoms/Input';
+import { Spinner } from '../atoms/Spinner';
 import { Camera, Check } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { Avatar } from '../atoms/Avatar';
@@ -95,7 +98,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
 
   return (
     <div className="flex flex-col items-center justify-center space-y-3 py-3">
-      <input
+      <Input
         ref={fileInputRef}
         type="file"
         accept="image/*"
@@ -138,7 +141,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
       <div className="text-center">
         {isUploading ? (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-900 animate-pulse">
-            <div className="w-3.5 h-3.5 rounded-full border-2 border-emerald-700 border-t-transparent animate-spin" />
+            <Spinner size="sm" className="size-3.5 text-emerald-700" />
             <span>Mengunggah Foto...</span>
           </span>
         ) : uploadSuccess ? (
@@ -146,9 +149,9 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
             <Check className="w-4 h-4 text-emerald-600" /> Foto Profil Berhasil Diperbarui!
           </span>
         ) : (
-          <p className="text-xs font-medium text-slate-500 hover:text-emerald-700 transition cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+          <Button variant="plain" className="text-xs font-medium text-slate-500 hover:text-emerald-700 transition cursor-pointer" onClick={() => fileInputRef.current?.click()}>
             Ketuk foto profil untuk mengganti gambar
-          </p>
+          </Button>
         )}
       </div>
     </div>

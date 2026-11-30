@@ -4,7 +4,7 @@ import { twMerge } from 'tailwind-merge';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children?: React.ReactNode;
-  variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost' | 'plain';
   size?: 'sm' | 'md' | 'lg';
 }
 
@@ -38,7 +38,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
       ref={ref}
       type={type}
       disabled={disabled}
-      className={twMerge(clsx(baseStyles, variants[variant], sizes[size], className))}
+      className={twMerge(clsx(
+        variant === 'plain' ? 'focus-visible:outline-2 focus-visible:outline-emerald-500' : [baseStyles, variants[variant], sizes[size]],
+        className
+      ))}
       {...props}
     >
       {children}

@@ -1,13 +1,52 @@
-import { supabase } from '@/lib/supabaseClient';
+import type { Session } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
+import { createIsolatedClient, supabase } from '@/lib/supabaseClient';
 
-export async function checkServerPermission(roleId: string, requiredPermission: string): Promise<boolean> {
+const ACCESS_COOKIE = 'sahabat_tumbuh_access_token';
+const REFRESH_COOKIE = 'sahabat_tumbuh_refresh_token';
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/'
+};
+
+export async function setSessionCookies(session: Session) {
+  const cookieStore = await cookies();
+  cookieStore.set(ACCESS_COOKIE, session.access_token, { ...COOKIE_OPTIONS, maxAge: session.expires_in });
+  cookieStore.set(REFRESH_COOKIE, session.refresh_token, { ...COOKIE_OPTIONS, maxAge: 7 * 24 * 60 * 60 });
+}
+
+export async function clearSessionCookies() {
+  const cookieStore = await cookies();
+  cookieStore.delete(ACCESS_COOKIE);
+  cookieStore.delete(REFRESH_COOKIE);
+}
+
+export async function getSessionClient() {
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
+  if (accessToken) return createIsolatedClient(accessToken);
+
+  const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
+  if (!refreshToken) return null;
+
+  const auth = createIsolatedClient().auth;
+  const { data, error } = await auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data.session) return null;
+
+  await setSessionCookies(data.session);
+  return createIsolatedClient(data.session.access_token);
+}
+
+export async function checkServerPermission(roleId: string, requiredPermission: string, client = supabase): Promise<boolean> {
   // Full access for Admin / Pemilik UUID
   if (roleId === '11111111-1111-1111-1111-000000000001' || roleId === 'role-admin' || roleId === 'admin') {
     return true;
   }
 
   try {
-    const { data } = await supabase
+    const { data } = await client
       .from('role_permissions')
       .select('permission_key')
       .eq('role_id', roleId)

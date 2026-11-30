@@ -14,8 +14,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 // Helper function to instantiate an isolated client per HTTP request
-export const createIsolatedClient = () =>
+export const createIsolatedClient = (accessToken = '') =>
   createClient(supabaseUrl, supabaseAnonKey, {
+    global: accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined,
     auth: {
       persistSession: false,
       autoRefreshToken: false,

@@ -22,6 +22,7 @@ import {
 } from '@/hooks/queries/useUsersQueries';
 import { toast } from '@/stores/useToastStore';
 import { Card } from '@/components/atoms/Card';
+import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
@@ -93,16 +94,16 @@ export default function DataPenggunaPage() {
       {
         id: 'select',
         header: ({ table }) => (
-          <input
-            type="checkbox"
+          <Checkbox
+            aria-label="Pilih semua pengguna di halaman ini"
             checked={table.getIsAllPageRowsSelected()}
             onChange={table.getToggleAllPageRowsSelectedHandler()}
             className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
           />
         ),
         cell: ({ row }) => (
-          <input
-            type="checkbox"
+          <Checkbox
+            aria-label={`Pilih ${row.original.full_name}`}
             checked={row.getIsSelected()}
             onChange={row.getToggleSelectedHandler()}
             className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"

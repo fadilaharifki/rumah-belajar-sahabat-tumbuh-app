@@ -3,8 +3,11 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 
 export interface ApprovalItem {
+  kind: 'journal';
   id: string; // attendance_record_id
   date: string;
+  group_meeting_id?: string | null;
+  honor_amount?: number | null;
   check_in: string;
   check_out?: string;
   duration_minutes?: number;
@@ -46,8 +49,24 @@ export interface ApprovalItem {
   } | null;
 }
 
+export interface GroupApprovalItem {
+  kind: 'group_meeting';
+  id: string;
+  date: string;
+  check_in: string;
+  title: string;
+  honor_amount: number | null;
+  approved_at: string | null;
+  status: 'PendingApproval' | 'Valid' | 'NeedRevision' | 'Invalid';
+  paid: boolean;
+  students: { id: string; name: string; attendance_id: string | null }[];
+  evaluations: ApprovalItem[];
+  teacher: { id: string; name: string; photo_url?: string };
+}
+
 export interface ApprovalCounts {
   pending: number;
+  revision: number;
   valid: number;
   invalid: number;
   total: number;
@@ -55,7 +74,7 @@ export interface ApprovalCounts {
 
 export interface ApprovalResponse {
   success: boolean;
-  data: ApprovalItem[];
+  data: (ApprovalItem | GroupApprovalItem)[];
   counts: ApprovalCounts;
   superviseeCount?: number;
   message?: string;
@@ -78,18 +97,45 @@ export function useApprovalListQuery(params?: {
       if (params?.month) sp.append('month', params.month);
       if (params?.teacherId && params.teacherId !== 'all') sp.append('teacher_id', params.teacherId);
       if (params?.supervisorId && params.supervisorId !== 'all') sp.append('supervisor_id', params.supervisorId);
-      if (user?.id) sp.append('user_id', user.id);
-      if (user?.role) sp.append('role', user.role);
-
       const res = await fetch(`/api/approval?${sp.toString()}`);
+      const result = await res.json();
       if (!res.ok) {
-        throw new Error('Gagal memuat data persetujuan evaluasi');
+        throw new Error(result.error || 'Gagal memuat data persetujuan evaluasi');
       }
-      return res.json();
+      return result;
     },
     enabled: Boolean(user?.id),
     staleTime: 1000 * 30, // 30 seconds
     refetchOnWindowFocus: true
+  });
+}
+
+export type GroupReviewStatus = 'Valid' | 'NeedRevision' | 'Invalid';
+
+export function useGroupApprovalMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, attendanceIds, status, notes }: {
+      id: string; attendanceIds: string[]; status: GroupReviewStatus; notes?: string;
+    }) => {
+      const res = await fetch('/api/presensi', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'group', id, review: { attendanceIds, status, notes } })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Gagal memperbarui evaluasi kelompok.');
+      }
+    },
+    onSuccess: async () => {
+      await Promise.all(['approval-list', 'group-meetings', 'presensi', 'presensi-infinite', 'payroll', 'guru-detail'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] })
+      ));
+      toast.success('Status evaluasi peserta berhasil diperbarui.');
+    },
+    onError: (error: Error) => toast.error(error.message)
   });
 }
 
@@ -124,7 +170,7 @@ export function useExecuteApprovalMutation() {
       }
       return json;
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['presensi'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
@@ -132,7 +178,7 @@ export function useExecuteApprovalMutation() {
       queryClient.invalidateQueries({ queryKey: ['guru'] });
 
       if (variables.action === 'Valid') {
-        toast.success('Laporan evaluasi berhasil disetujui (Valid)! Sesi masuk ke perhitungan honor.');
+        toast.success(result.message || 'Laporan evaluasi berhasil disetujui.');
       } else if (variables.action === 'NeedRevision') {
         toast.info('Laporan evaluasi dikembalikan ke guru untuk direvisi (Perlu Revisi).');
       } else {

@@ -6,6 +6,7 @@ import {
   CalendarDays, 
   Calculator, 
   Users, 
+  UsersRound,
   GraduationCap, 
   ShieldCheck,
   UserCheck,
@@ -42,6 +43,7 @@ export const Sidebar: React.FC = () => {
     { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove, badge: pendingCount },
     { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'presensi') },
     { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'jadwal') },
+    { name: 'Data Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
     { name: 'Data Guru / Pengajar', href: '/data-guru', icon: UserCheck, isVisible: can('read', 'guru') },
     { name: 'Data Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'siswa') },
     { name: 'Data Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
@@ -69,7 +71,7 @@ export const Sidebar: React.FC = () => {
           isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
         } ${isSidebarCollapsed ? 'w-20' : 'w-64'} flex flex-col justify-between`}
       >
-        <div>
+        <div className="min-h-0 overflow-y-auto">
           {/* Header Brand & Collapse Button */}
           <div className="flex items-center justify-between p-2 mb-4">
             {!isSidebarCollapsed && (
@@ -105,6 +107,7 @@ export const Sidebar: React.FC = () => {
                 <Link
                   key={item.name}
                   href={item.href}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => closeSidebar()}
                   title={isSidebarCollapsed ? item.name : undefined}
                   className={`flex items-center gap-3 p-3 rounded-xl text-xs font-semibold transition-all duration-150 ${

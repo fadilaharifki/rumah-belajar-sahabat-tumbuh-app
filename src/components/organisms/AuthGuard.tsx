@@ -16,6 +16,7 @@ const ROUTE_PERMISSIONS: Record<string, { action: CRUDAction; resource: Resource
   '/': { action: 'read', resource: 'dashboard' },
   '/presensi': { action: 'read', resource: 'presensi' },
   '/jadwal': { action: 'read', resource: 'jadwal' },
+  '/kelompok': { action: 'read', resource: 'kelompok' },
   '/data-guru': { action: 'read', resource: 'guru' },
   '/data-siswa': { action: 'read', resource: 'siswa' },
   '/data-wali': { action: 'read', resource: 'wali' },

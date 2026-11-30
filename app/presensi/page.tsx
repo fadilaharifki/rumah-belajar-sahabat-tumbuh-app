@@ -14,14 +14,19 @@ import {
   useManualVerifyMutation,
   useApprovalPresensiMutation,
   useDeletePresensiMutation,
-  PresensiItem
+  useGroupMeetingsQuery,
+  useRecordGroupAttendanceMutation,
+  type GroupMeeting,
+  type PresensiItem
 } from '@/hooks/queries/usePresensiQueries';
 import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useJadwalQuery } from '@/hooks/queries/useJadwalQueries';
 import { toast } from '@/stores/useToastStore';
 import { useAbility } from '@/hooks/useAbility';
+import { AddGroupMeetingGuest, canRecordGroupAttendance, GroupCheckInParticipants, GroupMeetingDetails, GroupMeetingStatus, needsGroupEvaluationRevision } from '@/components/organisms/GroupMeetingAttendance';
 import { Card } from '@/components/atoms/Card';
+import { Textarea } from '@/components/atoms/Textarea';
 import { Button } from '@/components/atoms/Button';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
@@ -31,6 +36,7 @@ import { Select } from '@/components/atoms/Select';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { TimePicker } from '@/components/atoms/TimePicker';
 import { Modal } from '@/components/atoms/Modal';
+import { RadioGroup } from '@/components/atoms/RadioGroup';
 import { Skeleton, SkeletonTable } from '@/components/atoms/Skeleton';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
 import { format } from 'date-fns';
@@ -47,14 +53,63 @@ function getPlainTextSnippet(htmlText?: string): string {
   return htmlText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function getTodayWib() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+}
+
+function getCurrentTimeWib() {
+  return new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+}
+
+function mergeAttendanceRows(attendance: PresensiItem[], meetings: GroupMeeting[]) {
+  return [
+    ...attendance.map((item) => ({
+      kind: 'attendance' as const, date: item.date, time: item.check_in ?? '', item
+    })),
+    ...meetings.map((meeting) => ({
+      kind: 'group' as const, date: meeting.meeting_date, time: meeting.start_time, meeting
+    }))
+  ].sort((a, b) => b.date.localeCompare(a.date) || a.time.localeCompare(b.time));
+}
+
+function GroupAttendanceActions({ meeting, onOpen, onDelete }: {
+  meeting: GroupMeeting;
+  onOpen: (id: string) => void;
+  onDelete?: (meeting: GroupMeeting) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <Button type="button" size="sm" variant="outline" onClick={() => onOpen(meeting.id)}>
+        Lihat peserta
+      </Button>
+      {onDelete && meeting.can_record && (
+        <button type="button" aria-label={`Hapus presensi ${meeting.title}`} title="Hapus presensi kelompok"
+          className="cursor-pointer rounded-lg p-1.5 text-rose-600 hover:bg-rose-50" onClick={() => onDelete(meeting)}>
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function PresensiPage() {
   const { user } = useAuthStore();
   const { can } = useAbility();
 
   // Date Filter State (Month & Year)
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedGroupMeetingId, setSelectedGroupMeetingId] = useState<string | null>(null);
   const selectedMonth = format(selectedDate, 'yyyy-MM');
   const monthLabel = format(selectedDate, 'MMMM yyyy');
+  const groupMeetingsQuery = useGroupMeetingsQuery(selectedMonth);
+  const checkedInGroupMeetings = (groupMeetingsQuery.data ?? []).filter((meeting) =>
+    meeting.students.some((student) => student.attendance_id)
+  );
+  const selectedGroupMeeting = checkedInGroupMeetings.find((meeting) => meeting.id === selectedGroupMeetingId);
+  const handleMonthChange = (date: Date) => {
+    setSelectedGroupMeetingId(null);
+    setSelectedDate(date);
+  };
 
   // TanStack Queries (Regular for Desktop, Infinite for Mobile)
   const { data: allPresensiList = [], isLoading } = usePresensiQuery();
@@ -82,10 +137,14 @@ export default function PresensiPage() {
 
   // Form State for 1-Click Check-In
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
+  const [checkInCategory, setCheckInCategory] = useState<'private' | 'group'>('private');
+  const isGroupCheckIn = checkInCategory === 'group';
   const [ciTeacherId, setCiTeacherId] = useState('');
   const [ciStudentId, setCiStudentId] = useState('');
-  const [ciSessionDate, setCiSessionDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
-  const [ciCheckInTime, setCiCheckInTime] = useState(() => new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }));
+  const [ciGroupId, setCiGroupId] = useState('');
+  const [ciGroupStudents, setCiGroupStudents] = useState<string[]>([]);
+  const [ciSessionDate, setCiSessionDate] = useState(getTodayWib);
+  const [ciCheckInTime, setCiCheckInTime] = useState(getCurrentTimeWib);
 
   const canBypassSchedule = can('bypass_schedule', 'presensi');
 
@@ -95,6 +154,26 @@ export default function PresensiPage() {
     }
     return ciTeacherId || loggedInTeacher?.id || '';
   }, [user, loggedInTeacher, ciTeacherId]);
+
+  const groupTeacherId = user?.role === 'teacher' ? effectiveTeacherId : ciTeacherId;
+  const checkInGroupQuery = useGroupMeetingsQuery(ciSessionDate.slice(0, 7),
+    isCheckInOpen && isGroupCheckIn && Boolean(groupTeacherId));
+  const checkInGroups = groupTeacherId ? (checkInGroupQuery.data ?? []).filter((meeting) =>
+    meeting.teacher_id === groupTeacherId && meeting.meeting_date === ciSessionDate && canRecordGroupAttendance(meeting)
+  ) : [];
+  const checkInGroup = checkInGroups.find((meeting) => meeting.id === ciGroupId);
+  const groupStudentsToRecord = checkInGroup?.students
+    .filter((student) => !student.attendance_id && ciGroupStudents.includes(student.id))
+    .map((student) => student.id) ?? [];
+
+  const changeCheckInGroup = (id: string) => {
+    setCiGroupId(id);
+    setCiGroupStudents([]);
+  };
+  const changeCheckInDate = (date: string) => {
+    setCiSessionDate(date);
+    changeCheckInGroup('');
+  };
 
   // Indonesian Day of Week & Date in WIB
   const DAYS_OF_WEEK_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
@@ -166,10 +245,19 @@ export default function PresensiPage() {
   }, [ciStudentId, allSchedules]);
 
   const checkInMutation = useCheckInMutation();
+  const groupCheckInMutation = useRecordGroupAttendanceMutation();
   const submitSessionLogMutation = useSubmitSessionLogMutation();
   const manualVerifyMutation = useManualVerifyMutation();
   const approvalMutation = useApprovalPresensiMutation();
   const deletePresensiMutation = useDeletePresensiMutation();
+  const deleteGroupMutation = useDeletePresensiMutation('group');
+  const canDeletePresensi = can('delete', 'presensi');
+  const isCheckInSaving = checkInMutation.isPending || groupCheckInMutation.isPending ||
+    (isGroupCheckIn && deletePresensiMutation.isPending);
+  const canConfirmCheckIn = isGroupCheckIn
+    ? Boolean(checkInGroup && groupStudentsToRecord.length)
+    : Boolean(effectiveTeacherId && ciStudentId && (selectedStudentScheduleToday || canBypassSchedule));
+  const privateOutsideSchedule = !isGroupCheckIn && !selectedStudentScheduleToday;
 
   const [activeTab, setActiveTab] = useState<'semua' | 'pending_approval' | 'revision' | 'valid' | 'invalid' | 'need_report'>('semua');
 
@@ -195,6 +283,10 @@ export default function PresensiPage() {
   const [rejectModalTarget, setRejectModalTarget] = useState<PresensiItem | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PresensiItem | null>(null);
+  const [deleteGroupTarget, setDeleteGroupTarget] = useState<GroupMeeting | null>(null);
+  const deleteGroupBlocked = deleteGroupTarget?.paid
+    ? 'Rekap honor periode ini sudah lunas.'
+    : null;
 
   // Role-Based Data Scoping + Month & Year Filter (Desktop List)
   // Combined Desktop Presensi Filter
@@ -293,14 +385,48 @@ export default function PresensiPage() {
     return mobilePresensiList;
   }, [activeTab, mobilePendingApprovalList, mobileRevisionList, mobileValidList, mobileInvalidList, mobileNeedReportList, mobilePresensiList]);
 
+  const isAllAttendanceTab = activeTab === 'semua';
+  const displayedGroupMeetings = isAllAttendanceTab ? checkedInGroupMeetings : [];
+  const summarizedMeetingIds = new Set(checkedInGroupMeetings.map((meeting) => meeting.id));
+  const groupRevisionCounts = new Map<string, number>();
+  for (const attendance of presensiList) {
+    const meetingId = attendance.group_meeting_id;
+    if (meetingId && needsGroupEvaluationRevision(attendance)) {
+      groupRevisionCounts.set(meetingId, (groupRevisionCounts.get(meetingId) ?? 0) + 1);
+    }
+  }
+  const isSeparateAttendance = (item: PresensiItem) =>
+    !item.group_meeting_id || !summarizedMeetingIds.has(item.group_meeting_id);
+  const desktopRows = mergeAttendanceRows(isAllAttendanceTab ? desktopDisplayList.filter(isSeparateAttendance) : desktopDisplayList, displayedGroupMeetings);
+  const mobileRows = mergeAttendanceRows(isAllAttendanceTab ? mobileDisplayList.filter(isSeparateAttendance) : mobileDisplayList, displayedGroupMeetings);
+  const allAttendanceCount = presensiList.filter(isSeparateAttendance).length + checkedInGroupMeetings.length;
+
   const handleOpenCheckInModal = () => {
-    setCiSessionDate(format(new Date(), 'yyyy-MM-dd'));
-    setCiCheckInTime(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }));
+    setCheckInCategory('private');
+    changeCheckInDate(getTodayWib());
+    setCiCheckInTime(getCurrentTimeWib());
     setIsCheckInOpen(true);
   };
+  const closeCheckIn = () => setIsCheckInOpen(false);
+  const showSavedCheckIn = (date: Date) => {
+    setCiTeacherId('');
+    setCiStudentId('');
+    changeCheckInGroup('');
+    handleMonthChange(date);
+    setActiveTab('semua');
+    closeCheckIn();
+  };
 
-  const handle1ClickCheckIn = async (e: React.FormEvent) => {
+  const handleCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCheckInSaving) return;
+    const checkInTime = ciCheckInTime || getCurrentTimeWib();
+    if (isGroupCheckIn) {
+      if (!checkInGroup || !groupStudentsToRecord.length) return;
+      groupCheckInMutation.mutate({ id: checkInGroup.id, presentStudents: groupStudentsToRecord, check_in: checkInTime },
+        { onSuccess: () => showSavedCheckIn(sessionDateObj) });
+      return;
+    }
     const tId = effectiveTeacherId;
     const sId = ciStudentId;
 
@@ -314,21 +440,17 @@ export default function PresensiPage() {
       return;
     }
 
-    const sessionDateWib = ciSessionDate || format(new Date(), 'yyyy-MM-dd');
-    const nowTimeWib = ciCheckInTime || new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
-
+    const sessionDateWib = ciSessionDate || getTodayWib();
     await checkInMutation.mutateAsync({
       teacher_id: tId,
       student_id: sId,
       schedule_id: selectedStudentScheduleToday?.id || null,
       date: sessionDateWib,
-      check_in: nowTimeWib,
+      check_in: checkInTime,
       bypass_schedule: Boolean(canBypassSchedule && !selectedStudentScheduleToday)
     });
 
-    setCiTeacherId('');
-    setCiStudentId('');
-    setIsCheckInOpen(false);
+    showSavedCheckIn(sessionDateObj);
   };
 
   const handleOpenLogModal = (item: PresensiItem) => {
@@ -441,7 +563,7 @@ export default function PresensiPage() {
                 : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
                 }`}
             >
-              Semua ({presensiList.length})
+              Semua ({allAttendanceCount})
             </button>
 
             <button
@@ -510,7 +632,7 @@ export default function PresensiPage() {
             <DatePicker
               mode="month"
               value={selectedDate}
-              onChange={(d) => setSelectedDate(d)}
+              onChange={handleMonthChange}
               placeholder="Pilih Bulan"
               align="right"
               iconOnly
@@ -519,7 +641,7 @@ export default function PresensiPage() {
             <DatePicker
               mode="month"
               value={selectedDate}
-              onChange={(d) => setSelectedDate(d)}
+              onChange={handleMonthChange}
               placeholder="Pilih Bulan"
               align="right"
               className="hidden sm:block w-40"
@@ -528,15 +650,39 @@ export default function PresensiPage() {
         </div>
       </div>
 
+      {activeTab === 'semua' && groupMeetingsQuery.error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+          <span>Pertemuan kelompok gagal dimuat. {groupMeetingsQuery.error.message}</span>
+          <Button type="button" size="sm" variant="outline" onClick={() => void groupMeetingsQuery.refetch()}>Coba lagi</Button>
+        </div>
+      )}
+      {selectedGroupMeeting && !logTargetPresensi && (
+        <GroupMeetingDetails key={selectedGroupMeeting.id} meeting={selectedGroupMeeting}
+          onClose={() => setSelectedGroupMeetingId(null)} onOpenEvaluation={handleOpenLogModal}
+          onRemove={canDeletePresensi ? (id) => deletePresensiMutation.mutate(id) : undefined}
+          removing={deletePresensiMutation.isPending} />
+      )}
+
       {/* 1. REUSABLE MODAL / BOTTOM SHEET: CHECK-IN SESI MENGAJAR */}
       <Modal
         isOpen={isCheckInOpen && user?.role !== 'parent'}
-        onClose={() => setIsCheckInOpen(false)}
+        onClose={() => { if (!isCheckInSaving) closeCheckIn(); }}
         title="Check-In Sesi Mengajar"
         icon={CheckCircle2}
         maxWidth="lg"
       >
-        <form onSubmit={handle1ClickCheckIn} className="space-y-4">
+        <RadioGroup
+          legend="Kategori sesi"
+          name="check-in-category"
+          value={checkInCategory}
+          options={[{ value: 'private', label: 'Privat' }, { value: 'group', label: 'Kelompok' }]}
+          onChange={(category) => {
+            setCheckInCategory(category);
+            changeCheckInGroup('');
+          }}
+          disabled={isCheckInSaving}
+        />
+        <form onSubmit={handleCheckIn} className="space-y-4">
           {/* Container Tanggal Sesi Belajar (WIB) */}
           <div className="bg-slate-50/90 border border-slate-200/80 p-3.5 rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between">
@@ -550,21 +696,22 @@ export default function PresensiPage() {
               </div>
 
               {canBypassSchedule && (
-                <button
+                <Button variant="plain"
                   type="button"
-                  onClick={() => setCiSessionDate(format(new Date(), 'yyyy-MM-dd'))}
+                  disabled={isCheckInSaving}
+                  onClick={() => changeCheckInDate(getTodayWib())}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-[11px] shadow-2xs transition cursor-pointer"
                 >
                   <Sparkles className="w-3 h-3 text-amber-300" /> Hari Ini
-                </button>
+                </Button>
               )}
             </div>
 
-            {canBypassSchedule ? (
+            {canBypassSchedule && !isCheckInSaving ? (
               <DatePicker
                 mode="date"
                 value={ciSessionDate}
-                onChange={(d) => setCiSessionDate(format(d, 'yyyy-MM-dd'))}
+                onChange={(d) => changeCheckInDate(format(d, 'yyyy-MM-dd'))}
                 placeholder="Pilih Tanggal Sesi"
                 align="left"
                 className="w-full"
@@ -583,7 +730,11 @@ export default function PresensiPage() {
                 <Select
                   options={teacherOptions}
                   value={ciTeacherId}
-                  onChange={(val) => setCiTeacherId(val)}
+                  onChange={(val) => {
+                    setCiTeacherId(val);
+                    changeCheckInGroup('');
+                  }}
+                  disabled={isCheckInSaving}
                   placeholder="-- Cari Guru Pengajar --"
                   isSearchable
                   isClearable
@@ -591,21 +742,69 @@ export default function PresensiPage() {
               </div>
             )}
 
-            <div>
-              <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Siswa Bimbingan:</Label>
-              <Select
-                options={studentOptions}
-                value={ciStudentId}
-                onChange={(val) => setCiStudentId(val)}
-                placeholder="-- Cari Siswa Bimbingan --"
-                isSearchable
-                isClearable
-              />
-            </div>
+            {isGroupCheckIn ? (
+              <div>
+                <Label id="check-in-group-label" required>Pilih Kelompok</Label>
+                <Select
+                  aria-labelledby="check-in-group-label"
+                  options={checkInGroups.map((meeting) => ({
+                    value: meeting.id,
+                    label: meeting.title,
+                    subLabel: `${meeting.start_time.slice(0, 5)} WIB`
+                  }))}
+                  value={checkInGroup?.id ?? ''}
+                  onChange={changeCheckInGroup}
+                  placeholder={groupTeacherId ? 'Pilih kelompok' : 'Pilih guru terlebih dahulu'}
+                  disabled={isCheckInSaving || !checkInGroups.length}
+                />
+                {groupTeacherId && checkInGroupQuery.isLoading && (
+                  <p role="status" className="mt-1 text-xs text-slate-500">Memuat kelompok…</p>
+                )}
+                {groupTeacherId && checkInGroupQuery.error && (
+                  <p role="alert" className="mt-1 text-xs text-rose-700">
+                    {checkInGroupQuery.error.message}{' '}
+                    <button type="button" className="underline" onClick={() => void checkInGroupQuery.refetch()}>Coba lagi</button>
+                  </p>
+                )}
+                {groupTeacherId && checkInGroupQuery.isSuccess && !checkInGroups.length && (
+                  <p className="mt-1 text-xs text-slate-500">Belum ada kelompok yang bisa dicatat untuk guru dan tanggal ini.</p>
+                )}
+              </div>
+            ) : (
+              <div>
+                <Label required className="text-xs font-bold text-slate-700 mb-1">Pilih Siswa Bimbingan:</Label>
+                <Select
+                  options={studentOptions}
+                  value={ciStudentId}
+                  onChange={setCiStudentId}
+                  disabled={isCheckInSaving}
+                  placeholder="-- Cari Siswa Bimbingan --"
+                  isSearchable
+                  isClearable
+                />
+              </div>
+            )}
           </div>
 
+          {isGroupCheckIn && checkInGroup && (
+            <>
+              <GroupCheckInParticipants
+                meeting={checkInGroup}
+                selected={ciGroupStudents}
+                pending={isCheckInSaving}
+                onToggle={(id, checked) => setCiGroupStudents((ids) => checked ? [...ids, id] : ids.filter((value) => value !== id))}
+                onRemove={canDeletePresensi && !checkInGroup.paid ? (id) => deletePresensiMutation.mutate(id) : undefined}
+              />
+              {can('update', 'kelompok') && !checkInGroup.paid && (
+                <AddGroupMeetingGuest key={checkInGroup.id} meeting={checkInGroup} disabled={isCheckInSaving}
+                  students={students.filter((student) => student.status === 'Aktif' && !student.is_deleted)
+                    .map((student) => ({ value: student.id, label: student.name, subLabel: student.grade }))} />
+              )}
+            </>
+          )}
+
           {/* Card Verifikasi Jadwal Siswa */}
-          {ciStudentId && (
+          {!isGroupCheckIn && ciStudentId && (
             <div>
               {selectedStudentScheduleToday ? (
                 <div className="bg-emerald-50/90 border border-emerald-300 p-3 rounded-2xl text-xs text-emerald-900 space-y-1 shadow-2xs">
@@ -688,49 +887,44 @@ export default function PresensiPage() {
                 </Label>
               </div>
 
-              <button
+              <Button variant="plain"
                 type="button"
-                onClick={() => setCiCheckInTime(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }))}
+                disabled={isCheckInSaving}
+                onClick={() => setCiCheckInTime(getCurrentTimeWib())}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-[11px] shadow-2xs transition cursor-pointer"
               >
                 <Sparkles className="w-3 h-3 text-amber-300" /> Atur Jam Sekarang
-              </button>
+              </Button>
             </div>
 
-            <TimePicker
-              value={ciCheckInTime}
-              onChange={(t) => setCiCheckInTime(t)}
-            />
-
-            <p className="text-[10px] text-slate-500 font-medium leading-normal">
-              * Default terisi jam sekarang.
-            </p>
+            <TimePicker value={ciCheckInTime} onChange={setCiCheckInTime} disabled={isCheckInSaving} />
+            <p className="text-[10px] text-slate-500 font-medium leading-normal">Jam awal mengikuti waktu sekarang.</p>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button variant="outline" size="sm" type="button" onClick={() => setIsCheckInOpen(false)} className="h-9 px-4 text-xs font-bold rounded-xl">
+            <Button variant="outline" size="sm" type="button" disabled={isCheckInSaving} onClick={closeCheckIn} className="h-9 px-4 text-xs font-bold rounded-xl">
               Batal
             </Button>
             <Button
-              variant={!selectedStudentScheduleToday && !canBypassSchedule ? 'outline' : 'primary'}
+              variant={privateOutsideSchedule && !canBypassSchedule ? 'outline' : 'primary'}
               size="sm"
               type="submit"
-              disabled={checkInMutation.isPending || !ciStudentId || (!selectedStudentScheduleToday && !canBypassSchedule)}
-              className={`h-9 px-5 text-xs font-bold rounded-xl shadow-md ${!selectedStudentScheduleToday && !canBypassSchedule
+              disabled={isCheckInSaving || !canConfirmCheckIn}
+              className={`h-9 px-5 text-xs font-bold rounded-xl shadow-md ${privateOutsideSchedule && !canBypassSchedule
                 ? 'opacity-60 cursor-not-allowed bg-rose-50 text-rose-700 border-rose-200'
-                : !selectedStudentScheduleToday && canBypassSchedule
+                : privateOutsideSchedule && canBypassSchedule
                   ? 'bg-amber-600 hover:bg-amber-700 text-white'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                 }`}
             >
-              {checkInMutation.isPending
+              {isCheckInSaving
                 ? 'Menyimpan...'
-                : !ciStudentId
-                  ? 'Pilih Siswa Terlebih Dahulu'
-                  : !selectedStudentScheduleToday && !canBypassSchedule
-                    ? 'Jadwal Siswa Tidak Sesuai'
-                    : !selectedStudentScheduleToday && canBypassSchedule
-                      ? 'Konfirmasi Check-In (Sesi Khusus)'
+                : isGroupCheckIn
+                  ? 'Konfirmasi Check-In'
+                  : !ciStudentId
+                    ? 'Pilih Siswa Terlebih Dahulu'
+                    : privateOutsideSchedule
+                      ? canBypassSchedule ? 'Konfirmasi Check-In (Sesi Khusus)' : 'Jadwal Siswa Tidak Sesuai'
                       : 'Konfirmasi Check-In'}
             </Button>
           </div>
@@ -750,7 +944,7 @@ export default function PresensiPage() {
           const todayJakarta = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
           const isPastCutoff = logTargetPresensi.date < todayJakarta;
           const isRevision = logTargetPresensi.status === 'NeedRevision' || (logTargetPresensi.status === 'Invalid' && Boolean(logTargetPresensi.approval_notes));
-          const isLocked = isPastCutoff && user?.role === 'teacher' && !isRevision;
+          const isLocked = isPastCutoff && !canBypassSchedule && !isRevision;
 
           return (
             <div className="space-y-3.5">
@@ -779,14 +973,14 @@ export default function PresensiPage() {
                 </div>
               )}
 
-              {isPastCutoff && !isRevision && (
+              {isLocked && (
                 <div className="bg-rose-50 border border-rose-300 p-3 rounded-xl text-xs text-rose-900 space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                     <span>Batas Waktu Pengisian Laporan Telah Berakhir</span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-rose-800">
-                    Laporan evaluasi wajib disubmit maksimal pukul 23:59 WIB pada hari jadwal belajar ({logTargetPresensi.date}). {isLocked ? 'Form saat ini terkunci untuk pengajar.' : 'Sebagai Pemilik/Admin, Anda dapat mengisi atau memperbarui laporan ini.'}
+                    Batas pengisian untuk sesi tanggal {logTargetPresensi.date} adalah pukul 23:59 WIB pada hari sesi.
                   </p>
                 </div>
               )}
@@ -797,6 +991,9 @@ export default function PresensiPage() {
               </div>
 
               <form onSubmit={handleLogSubmit} className="space-y-3">
+                {logTargetPresensi?.group_meeting_id && (
+                  <p className="text-xs text-slate-600">Jurnal siswa kelas kelompok. Honor disetujui pada pertemuan kelompok.</p>
+                )}
                 <div>
                   <Label required className="text-xs font-bold text-slate-700 mb-1">Pertemuan Ke-:</Label>
                   <div className="relative">
@@ -859,7 +1056,10 @@ export default function PresensiPage() {
         {manualVerifyTarget && (
           <div className="space-y-3.5">
             <p className="text-xs text-slate-600 leading-relaxed">
-              Validasi manual sesi mengajar <strong>{manualVerifyTarget.teacher_name}</strong> dengan siswa <strong>{manualVerifyTarget.student_name}</strong> ({manualVerifyTarget.date})? Sesi ini akan langsung sah terhitung di Payroll.
+              Validasi manual sesi mengajar <strong>{manualVerifyTarget.teacher_name}</strong> dengan siswa <strong>{manualVerifyTarget.student_name}</strong> ({manualVerifyTarget.date})?{' '}
+              {manualVerifyTarget.group_meeting_id
+                ? 'Honor kelas tetap disetujui pada pertemuan kelompok.'
+                : 'Sesi privat yang punya tarif akan masuk ke rekap honor.'}
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -895,6 +1095,28 @@ export default function PresensiPage() {
           </div>
         </div>
       </Modal >
+
+      {deleteGroupTarget && (
+        <Modal isOpen title="Hapus Presensi Kelompok" icon={AlertTriangle} maxWidth="sm"
+          onClose={() => { if (!deleteGroupMutation.isPending) setDeleteGroupTarget(null); }}>
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-slate-900">{deleteGroupTarget.title} · {deleteGroupTarget.meeting_date}</p>
+            <p className="text-xs text-slate-600">
+              {deleteGroupBlocked || 'Presensi dan evaluasi seluruh peserta pada pertemuan ini akan dihapus. Kamu bisa melakukan check-in ulang.'}
+            </p>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <Button type="button" size="sm" variant="outline" disabled={deleteGroupMutation.isPending}
+                onClick={() => setDeleteGroupTarget(null)}>{deleteGroupBlocked ? 'Tutup' : 'Batal'}</Button>
+              {!deleteGroupBlocked && (
+                <Button type="button" size="sm" variant="danger" disabled={deleteGroupMutation.isPending}
+                  onClick={() => deleteGroupMutation.mutate(deleteGroupTarget.id, { onSuccess: () => setDeleteGroupTarget(null) })}>
+                  {deleteGroupMutation.isPending ? 'Menghapus…' : 'Ya, Hapus'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* 5. MODAL DETAIL LAPORAN SESI BELAJAR */}
       < Modal
@@ -1017,7 +1239,9 @@ export default function PresensiPage() {
                     <span className="text-[11px] text-slate-500">
                       {isSelfReport
                         ? '⚠️ Laporan sendiri: persetujuan harus dilakukan oleh Pemilik Utama.'
-                        : 'Verifikasi kesesuaian materi & evaluasi sebelum dihitung ke honor.'}
+                        : viewDetailLogItem.group_meeting_id
+                          ? 'Tinjau jurnal siswa. Honor disetujui pada pertemuan kelompok.'
+                          : 'Verifikasi kesesuaian materi dan evaluasi sebelum dihitung ke honor.'}
                     </span>
                   </div>
 
@@ -1099,14 +1323,15 @@ export default function PresensiPage() {
             Berikan catatan revisi atau alasan penolakan agar guru yang bersangkutan dapat memperbaiki laporan evaluasinya.
           </p>
           <div>
-            <Label required className="text-xs font-bold text-slate-700 mb-1">Alasan Penolakan / Catatan Revisi:</Label>
-            <textarea
+            <Label htmlFor="attendance-rejection-notes" required className="font-bold">Alasan Penolakan / Catatan Revisi</Label>
+            <Textarea
+              id="attendance-rejection-notes"
               required
               rows={3}
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
               placeholder="Contoh: Materi belum lengkap, mohon lengkapi catatan pengerjaan soal siswa..."
-              className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="p-2.5 focus:border-rose-500 focus:ring-rose-500/20"
             />
           </div>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -1129,7 +1354,7 @@ export default function PresensiPage() {
 
 
       {
-        isLoading ? (
+        isLoading || (activeTab === 'semua' && groupMeetingsQuery.isLoading) ? (
           <SkeletonTable rows={4} />
         ) : (
           <>
@@ -1141,15 +1366,48 @@ export default function PresensiPage() {
                     <tr className="bg-slate-50 text-slate-700 font-extrabold text-[11px] uppercase tracking-wider border-b border-slate-200">
                       <th className="px-3.5 py-2.5">Tanggal & Jam</th>
                       <th className="px-3.5 py-2.5">Pengajar</th>
-                      <th className="px-3.5 py-2.5">Siswa</th>
+                      <th className="px-3.5 py-2.5">Siswa / Kelas</th>
                       <th className="px-3.5 py-2.5">Jurnal & Laporan</th>
                       <th className="px-3.5 py-2.5 text-center">Status Sesi</th>
                       <th className="px-3.5 py-2.5 text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {desktopDisplayList.length > 0 ? (
-                      desktopDisplayList.map((item) => {
+                    {desktopRows.length > 0 ? (
+                      desktopRows.map((row) => {
+                        if (row.kind === 'group') {
+                          const { meeting } = row;
+                          const present = meeting.students.filter((student) => student.attendance_id).length;
+                          return (
+                            <tr key={`group-${meeting.id}`} className="bg-emerald-50/20 hover:bg-emerald-50/40">
+                              <td className="px-3.5 py-2.5 font-mono">
+                                <p className="font-bold text-slate-900">{meeting.meeting_date}</p>
+                                <p className="text-[11px] text-slate-500">{meeting.start_time.slice(0, 5)} WIB</p>
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <Avatar name={meeting.teacher_name} size="sm" className="shrink-0" />
+                                  <span className="font-bold text-slate-900">{meeting.teacher_name}</span>
+                                </div>
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <p className="font-bold text-slate-900">{meeting.title}</p>
+                                <Badge size="sm" variant="blue" className="mt-1">Kelompok</Badge>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-slate-600">
+                                <p>{present} dari {meeting.students.length} hadir</p>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-center">
+                                <GroupMeetingStatus meeting={meeting} revisionCount={groupRevisionCounts.get(meeting.id) ?? 0} />
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right">
+                                <GroupAttendanceActions meeting={meeting} onOpen={setSelectedGroupMeetingId}
+                                  onDelete={canDeletePresensi ? setDeleteGroupTarget : undefined} />
+                              </td>
+                            </tr>
+                          );
+                        }
+                        const { item } = row;
                         const isValid = item.status === 'Valid' || item.status === 'ManualVerified';
                         return (
                           <tr key={item.id} className="hover:bg-emerald-50/20 transition">
@@ -1168,6 +1426,7 @@ export default function PresensiPage() {
                                 <Avatar src={item.student_avatar} name={item.student_name} size="sm" className="shrink-0" />
                                 <div className="min-w-0">
                                   <div className="font-bold text-slate-900 truncate" title={item.student_name}>{item.student_name}</div>
+                                  {item.group_meeting_id && <span className="text-[10px] text-slate-500">Kelas kelompok</span>}
                                   <span className="text-[10px] text-amber-800 font-bold block truncate">{item.student_grade}</span>
                                 </div>
                               </div>
@@ -1366,9 +1625,29 @@ export default function PresensiPage() {
             {/* VERSION 2: MOBILE VIEW (COMPACT CARDS WITH TANSTACK QUERY INFINITE SCROLL) - Visible on small screens (<768px) */}
             < div className="block md:hidden space-y-3" >
               {
-                mobileDisplayList.length > 0 ? (
+                mobileRows.length > 0 ? (
                   <div className="grid grid-cols-1 gap-3">
-                    {mobileDisplayList.map((item) => {
+                    {mobileRows.map((row) => {
+                      if (row.kind === 'group') {
+                        const { meeting } = row;
+                        const present = meeting.students.filter((student) => student.attendance_id).length;
+                        return (
+                          <Card key={`group-${meeting.id}`} className="space-y-2.5 border border-emerald-200 p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-700">{meeting.meeting_date} · {meeting.start_time.slice(0, 5)} WIB</span>
+                              <GroupMeetingStatus meeting={meeting} revisionCount={groupRevisionCounts.get(meeting.id) ?? 0} />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-bold text-slate-900">{meeting.title}</p>
+                              <Badge size="sm" variant="blue">Kelompok</Badge>
+                            </div>
+                            <p className="text-xs text-slate-600">{meeting.teacher_name} · {present} dari {meeting.students.length} hadir</p>
+                            <GroupAttendanceActions meeting={meeting} onOpen={setSelectedGroupMeetingId}
+                              onDelete={canDeletePresensi ? setDeleteGroupTarget : undefined} />
+                          </Card>
+                        );
+                      }
+                      const { item } = row;
                       const isValid = item.status === 'Valid' || item.status === 'ManualVerified';
 
                       return (
@@ -1437,6 +1716,7 @@ export default function PresensiPage() {
                                 <div className="truncate">
                                   <span className="text-[9px] font-bold uppercase text-slate-400 block leading-tight">Siswa:</span>
                                   <h4 className="font-bold text-slate-900 truncate leading-tight">{item.student_name}</h4>
+                                  {item.group_meeting_id && <span className="text-[10px] text-slate-500">Kelas kelompok</span>}
                                 </div>
                               </div>
                             </div>

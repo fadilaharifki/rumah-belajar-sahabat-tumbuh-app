@@ -22,6 +22,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { useMasterData } from '@/hooks/useMasterData';
+import { useGuruDetailQuery, usePayrollQuery } from '@/hooks/queries/useGuruQueries';
 import { usePresensiQuery } from '@/hooks/queries/usePresensiQueries';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
@@ -64,32 +65,23 @@ export default function DashboardPage() {
       const isValidSession = p.status === 'Valid' || p.status === 'ManualVerified';
 
       if (!isCurrentMonth || !isValidSession) return false;
-      if (isTeacher && teacherId) return p.teacher_id === teacherId;
+      if (isTeacher) return Boolean(teacherId && p.teacher_id === teacherId);
       return true;
     });
   }, [presensiList, currentMonth, isTeacher, teacherId]);
 
   const totalSessionsMonth = monthAttendance.length;
-  const totalHoursMonth = (totalSessionsMonth * 1.0).toFixed(0);
 
-  // Sum actual payroll: Teacher sees personal earnings, Admin sees total institution earnings
-  const totalPayrollReal = useMemo(() => {
-    if (isTeacher && loggedInTeacher) {
-      const rate = loggedInTeacher.session_rate || 20000;
-      return totalSessionsMonth * rate;
-    }
-
-    return teachers.reduce((acc, teacher) => {
-      const validSessions = presensiList.filter(
-        (p) =>
-          p.teacher_id === teacher.id &&
-          p.date?.startsWith(currentMonth) &&
-          (p.status === 'Valid' || p.status === 'ManualVerified')
-      );
-      const rate = teacher.session_rate || 20000;
-      return acc + (validSessions.length * rate);
-    }, 0);
-  }, [teachers, presensiList, currentMonth, isTeacher, loggedInTeacher, totalSessionsMonth]);
+  const canReadPayroll = can('read', 'penggajian');
+  const payroll = usePayrollQuery(currentMonth, canReadPayroll && !isTeacher);
+  const teacherDetail = useGuruDetailQuery(canReadPayroll && isTeacher ? teacherId ?? '' : '', currentMonth);
+  const payrollStatus = isTeacher ? teacherDetail : payroll;
+  const totalPayrollReal = isTeacher
+    ? Number(teacherDetail.data?.payroll?.total_amount ?? 0)
+    : (payroll.data ?? []).reduce((sum, row) => sum + Number(row.total_amount), 0);
+  const missingRates = isTeacher
+    ? teacherDetail.data?.payroll?.missing_rate_sessions ?? 0
+    : (payroll.data ?? []).reduce((sum, row) => sum + row.missing_rate_sessions, 0);
 
   // Count pending evaluation approvals for Supervisor / Pemilik
   const pendingApprovalCount = useMemo(() => {
@@ -265,24 +257,21 @@ export default function DashboardPage() {
           <Card variant="default" className="p-4 sm:p-6 space-y-2 sm:space-y-3 bg-white border border-slate-200 hover:scale-[1.01] transition">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
-                {isTeacher ? 'Sesi Saya Bulan Ini' : 'Total Sesi Bulan Ini'}
+                Presensi Siswa Valid Bulan Ini
               </span>
               <div className="p-2 sm:p-2.5 rounded-2xl bg-slate-100 text-slate-600">
                 <BookOpenCheck className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
             <div className="text-2xl sm:text-3xl font-semibold text-slate-900 font-mono">
-              {totalSessionsMonth} <span className="text-xs font-normal">Sesi</span>
+              {totalSessionsMonth} <span className="text-xs font-normal">Presensi</span>
             </div>
-            <p className="text-[10px] sm:text-[11px] text-slate-500 font-medium flex items-center gap-1">
-              <Clock className="w-3 h-3 text-slate-400" /> ~{totalHoursMonth} Jam Mengajar
-            </p>
           </Card>
         )}
       </div>
 
       {/* Real-Time Database Payroll Recap Card - Scoped for Teacher vs Admin */}
-      {can('read', 'penggajian') && (
+      {canReadPayroll && (
         <Card variant="emerald" className="p-6 border border-emerald-200">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -295,13 +284,11 @@ export default function DashboardPage() {
                 </span>
               </div>
               <div className="text-3xl font-semibold text-emerald-950 font-mono pt-1">
-                {formatRupiah(totalPayrollReal)}
+                {payrollStatus.isError ? 'Gagal dimuat' : payrollStatus.isLoading ? 'Memuat…' : formatRupiah(totalPayrollReal)}
               </div>
-              <p className="text-xs text-emerald-800 font-medium">
-                {isTeacher
-                  ? `Dihitung dari ${totalSessionsMonth} sesi mengajar terverifikasi milik Anda x tarif honor per sesi (${formatRupiah(loggedInTeacher?.session_rate || 20000)}).`
-                  : `Dihitung dari total akumulasi presensi sesi mengajar terverifikasi di database (${totalSessionsMonth} sesi) x tarif honor masing-masing guru.`}
-              </p>
+              {missingRates > 0 && (
+                <p className="text-xs text-emerald-800">{missingRates} sesi valid belum memiliki tarif.</p>
+              )}
             </div>
 
             <Link href="/penggajian">

@@ -1,12 +1,23 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { getSessionClient } from '@/lib/serverAuth';
+
+interface GroupMeetingHonor {
+  id: string;
+  title: string;
+  meeting_date: string;
+  start_time: string;
+  approved_at: string | null;
+  honor_amount: number | null;
+  students: { attendance_id: string | null }[];
+}
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
   !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
 );
 
-// GET /api/guru/[id]/detail?month=YYYY-MM - Fetch teacher attendance, schedules, assigned students, & auto-synced payroll details
+// GET /api/guru/[id]/detail?month=YYYY-MM - Fetch teacher attendance, schedules, assigned students, & payroll details
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -75,7 +86,9 @@ export async function GET(
       check_out: att.check_out || '-',
       duration_minutes: att.duration_minutes || 60,
       status: att.status || 'CheckIn',
-      approval_notes: att.approval_notes || null
+      approval_notes: att.approval_notes || null,
+      honor_amount: att.honor_amount ?? null,
+      group_meeting_id: att.group_meeting_id ?? null
     }));
 
     // Filter attendance by requested month
@@ -84,11 +97,13 @@ export async function GET(
     );
 
     // 3. Fetch Schedules for this teacher via SQL join
-    const { data: schedulesData } = await supabase
+    const { data: schedulesData, error: schedulesError } = await supabase
       .from('schedules')
-      .select('*, students(*, parents(name, phone, email))')
+      .select('*, students!fk_schedules_student(*, parents(name, phone, email))')
+      .eq('category', 'private')
       .eq('teacher_id', id)
       .order('start_time');
+    if (schedulesError) throw schedulesError;
 
     const activeSchedulesData = (schedulesData || []).filter((sch: any) => {
       if (sch.students) {
@@ -145,55 +160,33 @@ export async function GET(
       }));
     }
 
-    // 4. Fetch OR Auto-Sync Payroll record in DB table public.payrolls (Default status: 'Draft')
-    // CRITICAL: Sesi honorarium hanya dihitung jika statusnya sudah disetujui (Valid atau ManualVerified)!
-    const validMonthAttendance = monthAttendance.filter(
-      (att: any) => att.status === 'Valid' || att.status === 'ManualVerified'
-    );
-    const sessionRate = teacher.session_rate || 20000;
-    const totalSessions = validMonthAttendance.length;
-    const totalAmount = totalSessions * sessionRate;
-
-    let { data: payrollData } = await supabase
+    const { data: payrollData, error: payrollError } = await supabase
       .from('payrolls')
-      .select('*')
+      .select('period_month, total_sessions, rate_per_session, total_amount, status, missing_rate_sessions, paid_at')
       .eq('teacher_id', id)
       .eq('period_month', month)
       .maybeSingle();
 
-    // Auto-upsert into DB table if attendance records exist or payroll already exists
-    // so public.payrolls in Supabase always reflects ONLY valid approved sessions
-    if (monthAttendance.length > 0 || payrollData) {
-      try {
-        const { data: synced } = await supabase
-          .from('payrolls')
-          .upsert([
-            {
-              teacher_id: id,
-              period_month: month,
-              total_sessions: totalSessions,
-              rate_per_session: sessionRate,
-              total_amount: totalAmount,
-              status: payrollData?.status || 'Draft',
-              paid_at: payrollData?.paid_at || null
-            }
-          ], { onConflict: 'teacher_id,period_month' })
-          .select()
-          .maybeSingle();
+    if (payrollError) throw payrollError;
 
-        if (synced) payrollData = synced;
-      } catch (err: any) {
-        console.warn('DB payroll auto-sync note:', err.message);
-      }
-    }
-
-    const payrollObj = {
-      period_month: month,
-      total_sessions: totalSessions,
-      rate_per_session: sessionRate,
-      total_amount: totalAmount,
-      status: payrollData?.status || 'Draft'
-    };
+    const session = await getSessionClient();
+    const groupResult = session ? await session.rpc('list_group_meetings', {
+      target_month: `${month}-01`, target_teacher: id
+    }) : null;
+    const groupMeetings: GroupMeetingHonor[] = groupResult?.data ?? [];
+    const honorEntries = [
+      ...monthAttendance.filter((att) => !att.group_meeting_id).map((att) => ({ ...att, kind: 'private' })),
+      ...groupMeetings.filter((meeting) => meeting.honor_amount !== null &&
+        (meeting.approved_at || meeting.students.some((student) => student.attendance_id))).map((meeting) => ({
+        id: meeting.id,
+        student_name: `Kelompok · ${meeting.title}`,
+        date: meeting.meeting_date,
+        check_in: meeting.start_time.slice(0, 5),
+        status: meeting.approved_at ? 'Valid' : 'PendingApproval',
+        honor_amount: meeting.honor_amount,
+        kind: 'group'
+      }))
+    ].sort((a, b) => b.date.localeCompare(a.date));
 
     return NextResponse.json({
       teacher: {
@@ -201,17 +194,18 @@ export async function GET(
         name: teacher.name,
         email: teacher.email,
         phone: teacher.phone,
-        session_rate: sessionRate,
+        session_rate: teacher.session_rate,
         photo_url: teacher.photo_url || teacher.users?.avatar_url || '',
         avatar_url: teacher.photo_url || teacher.users?.avatar_url || '',
         subjects: teacher.subjects || ['Umum', 'Pendampingan'],
         status: teacher.users?.status || teacher.status || 'Aktif'
       },
       attendance: monthAttendance,
+      honor_entries: honorEntries,
       schedules: formattedSchedules,
       all_attendance: attendanceList,
       students: assignedStudents,
-      payroll: payrollObj,
+      payroll: payrollData,
       source: 'supabase'
     });
   } catch (err: any) {

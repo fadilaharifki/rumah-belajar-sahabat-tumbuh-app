@@ -7,15 +7,14 @@ import {
   MessageCircle, AlertTriangle, AlertCircle, BookOpenCheck, Clock, User
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useGuruQuery, useGuruDetailQuery } from '@/hooks/queries/useGuruQueries';
-import { usePresensiQuery } from '@/hooks/queries/usePresensiQueries';
+import { useGuruQuery, useGuruDetailQuery, usePayrollQuery } from '@/hooks/queries/useGuruQueries';
 import { Card } from '@/components/atoms/Card';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
-import { formatRupiah, formatWaUrl } from '@/utils/formatters';
+import { formatPendingHonorStatus, formatRupiah, formatWaUrl } from '@/utils/formatters';
 import { format } from 'date-fns';
 
 export default function PenggajianPage() {
@@ -29,53 +28,42 @@ export default function PenggajianPage() {
 
   // TanStack Queries
   const { data: allTeachers = [], isLoading: isLoadingGuru } = useGuruQuery();
-  const { data: presensiList = [], isLoading: isLoadingPresensi } = usePresensiQuery();
+  const { data: payrollRows = [], isLoading: isLoadingPayroll, isError: payrollFailed } =
+    usePayrollQuery(selectedMonth, user?.role === 'admin' || user?.role === 'staff');
 
   // Find matching teacher profile if logged-in user is a teacher
   const loggedInTeacher = useMemo(() => {
-    return allTeachers.find((t) => t.email?.toLowerCase() === user?.email?.toLowerCase()) || allTeachers[0];
+    return allTeachers.find((t) => t.id === user?.teacher_id || t.email?.toLowerCase() === user?.email?.toLowerCase());
   }, [allTeachers, user]);
 
   // Fetch teacher's real-time personal detail from API
-  const { data: teacherDetail, isLoading: isLoadingTeacherDetail } = useGuruDetailQuery(
+  const { data: teacherDetail, isLoading: isLoadingTeacherDetail, isError: teacherPayrollFailed } = useGuruDetailQuery(
     isTeacher && loggedInTeacher?.id ? loggedInTeacher.id : '',
     selectedMonth
   );
 
   const teacherPayroll = teacherDetail?.payroll;
-  const teacherAttendance = teacherDetail?.attendance || [];
-  const teacherSessionRate = loggedInTeacher?.session_rate || 20000;
-  const validTeacherAttendance = useMemo(() => {
-    return teacherAttendance.filter(
-      (a: any) => a.status === 'Valid' || a.status === 'ManualVerified'
-    );
-  }, [teacherAttendance]);
-  const teacherTotalSessions = validTeacherAttendance.length;
-  const teacherTotalPayroll = teacherTotalSessions * teacherSessionRate;
+  const teacherAttendance = teacherDetail?.honor_entries || [];
+  const teacherTotalSessions = teacherPayroll?.total_sessions ?? 0;
+  const teacherTotalPayroll = Number(teacherPayroll?.total_amount ?? 0);
+  const teacherMissingRates = teacherPayroll?.missing_rate_sessions ?? 0;
   const teacherPayrollStatus = teacherPayroll?.status || 'Draft';
 
-  // Role-Based Scoping Filter for Admin view
   const payrollData = useMemo(() => {
+    const rowsByTeacher = new Map(payrollRows.map((row) => [row.teacher_id, row]));
     return allTeachers.map((teacher) => {
-      const validSessions = presensiList.filter(
-        (p) =>
-          p.teacher_id === teacher.id &&
-          p.date.startsWith(selectedMonth) &&
-          (p.status === 'Valid' || p.status === 'ManualVerified')
-      );
-
-      const totalSessions = validSessions.length;
-      const rate = teacher.session_rate || 20000;
-      const totalPay = totalSessions * rate;
-
+      const row = rowsByTeacher.get(teacher.id);
       return {
         ...teacher,
-        total_sessions: totalSessions,
-        total_pay: totalPay,
-        is_paid: totalSessions > 0
+        total_sessions: row?.total_sessions ?? 0,
+        total_pay: Number(row?.total_amount ?? 0),
+        missing_rate_sessions: row?.missing_rate_sessions ?? 0,
+        status: row?.status ?? 'Draft'
       };
     });
-  }, [allTeachers, presensiList, selectedMonth]);
+  }, [allTeachers, payrollRows]);
+
+  const missingRates = payrollData.reduce((sum, item) => sum + item.missing_rate_sessions, 0);
 
   const totalBudget = useMemo(() => {
     return payrollData.reduce((acc, curr) => acc + curr.total_pay, 0);
@@ -85,7 +73,7 @@ export default function PenggajianPage() {
     return payrollData.reduce((acc, curr) => acc + curr.total_sessions, 0);
   }, [payrollData]);
 
-  const isLoading = isLoadingGuru || isLoadingPresensi;
+  const isLoading = isLoadingGuru || isLoadingPayroll;
 
   if (user?.role === 'parent') {
     return (
@@ -102,6 +90,10 @@ export default function PenggajianPage() {
         </Button>
       </div>
     );
+  }
+
+  if (payrollFailed || teacherPayrollFailed) {
+    return <p role="alert" className="p-4 text-sm text-rose-700">Rekap honor gagal dimuat.</p>;
   }
 
   // ==========================================
@@ -170,7 +162,7 @@ export default function PenggajianPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           <Card variant="emerald" className="p-4 sm:p-5 space-y-1">
             <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-800">
-              Total Sesi Mengajar ({monthLabel})
+              Sesi Masuk Rekap ({monthLabel})
             </span>
             <div className="text-xl sm:text-2xl font-bold text-emerald-950 font-mono">
               {teacherTotalSessions} Sesi
@@ -179,10 +171,10 @@ export default function PenggajianPage() {
 
           <Card variant="default" className="p-4 sm:p-5 space-y-1 bg-white border border-slate-200">
             <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">
-              Tarif Honor Per Sesi
+              Sesi Valid Tanpa Tarif
             </span>
             <div className="text-xl sm:text-2xl font-bold text-slate-900 font-mono">
-              {formatRupiah(teacherSessionRate)}
+              {teacherMissingRates}
             </div>
           </Card>
 
@@ -206,7 +198,7 @@ export default function PenggajianPage() {
                 <BookOpenCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span className="truncate">Rincian Presensi Sesi Mengajar Saya — {monthLabel}</span>
               </span>
-              <span className="text-emerald-700 font-mono text-[11px] sm:text-xs shrink-0">{teacherTotalSessions} Sesi Valid</span>
+              <span className="text-emerald-700 font-mono text-[11px] sm:text-xs shrink-0">{teacherTotalSessions} Sesi Masuk Rekap</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -215,7 +207,7 @@ export default function PenggajianPage() {
                   <tr className="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider border-b border-slate-200">
                     <th className="px-4 sm:px-5 py-3.5">ID Sesi</th>
                     <th className="px-4 sm:px-5 py-3.5">Tanggal</th>
-                    <th className="px-4 sm:px-5 py-3.5">Siswa Bimbingan</th>
+                    <th className="px-4 sm:px-5 py-3.5">Siswa / Kelas</th>
                     <th className="px-4 sm:px-5 py-3.5">Jam Masuk - Keluar</th>
                     <th className="px-4 sm:px-5 py-3.5 text-center">Durasi</th>
                     <th className="px-4 sm:px-5 py-3.5 text-right">Honor Per Sesi</th>
@@ -231,19 +223,23 @@ export default function PenggajianPage() {
                           <td className="px-4 sm:px-5 py-3.5 font-mono font-bold text-slate-800 whitespace-nowrap">{att.date}</td>
                           <td className="px-4 sm:px-5 py-3.5 font-bold text-slate-900 whitespace-nowrap">{att.student_name}</td>
                           <td className="px-4 sm:px-5 py-3.5 font-mono text-slate-700">
-                            {att.check_in} - {att.check_out || '15:00'}
+                            {att.kind === 'group' ? att.check_in : `${att.check_in} - ${att.check_out || '—'}`}
                           </td>
                           <td className="px-4 sm:px-5 py-3.5 text-center font-mono font-bold text-slate-800">
-                            {att.duration_minutes || 60}m
+                            {att.kind === 'group' ? '—' : `${att.duration_minutes || 60}m`}
                           </td>
                           <td className="px-4 sm:px-5 py-3.5 text-right font-mono font-bold">
                             {isApproved ? (
-                              <span className="text-emerald-800">{formatRupiah(teacherSessionRate)}</span>
+                              <span className="text-emerald-800">
+                                {att.honor_amount == null
+                                  ? teacherPayrollStatus === 'Lunas' ? '—' : 'Tarif belum diatur'
+                                  : formatRupiah(att.honor_amount)}
+                              </span>
                             ) : (
                               <div className="text-right">
                                 <span className="text-slate-400 text-xs font-mono line-through block">Rp 0</span>
                                 <span className="text-[10px] text-amber-700 font-semibold">
-                                  {att.status === 'Invalid' ? 'Ditolak' : att.status === 'NeedRevision' ? 'Perlu Revisi' : 'Menunggu ACC'}
+                                  {formatPendingHonorStatus(att.status)}
                                 </span>
                               </div>
                             )}
@@ -311,7 +307,7 @@ export default function PenggajianPage() {
 
         <Card variant="amber" className="p-4 sm:p-5 space-y-1">
           <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-900">
-            Total Sesi Valid Selesai
+            Sesi Masuk Rekap
           </span>
           <div className="text-xl sm:text-2xl font-bold text-amber-950 font-mono">
             {totalSessionsAll} Sesi Mengajar
@@ -320,10 +316,10 @@ export default function PenggajianPage() {
 
         <Card variant="default" className="p-4 sm:p-5 space-y-1 bg-white border border-slate-200">
           <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500">
-            Rata-rata Tarif Per Sesi
+            Sesi Valid Tanpa Tarif
           </span>
           <div className="text-xl sm:text-2xl font-bold text-slate-900 font-mono">
-            {formatRupiah(payrollData[0]?.session_rate || 20000)}
+            {missingRates}
           </div>
         </Card>
       </div>
@@ -344,8 +340,8 @@ export default function PenggajianPage() {
                 <tr className="bg-slate-50 text-slate-700 font-extrabold text-[11px] uppercase tracking-wider border-b border-slate-200">
                   <th className="px-3.5 py-2.5">Nama Pengajar</th>
                   <th className="px-3.5 py-2.5">Kontak WhatsApp</th>
-                  <th className="px-3.5 py-2.5">Tarif / Sesi</th>
-                  <th className="px-3.5 py-2.5 text-center">Sesi Valid ({monthLabel})</th>
+                  <th className="px-3.5 py-2.5">Status</th>
+                  <th className="px-3.5 py-2.5 text-center">Sesi Masuk Rekap ({monthLabel})</th>
                   <th className="px-3.5 py-2.5">Total Honor Terakumulasi</th>
                   <th className="px-3.5 py-2.5 text-right">Detail & Struk</th>
                 </tr>
@@ -383,13 +379,16 @@ export default function PenggajianPage() {
                       </td>
 
                       <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700">
-                        {formatRupiah(item.session_rate)}
+                        {item.status}
                       </td>
 
                       <td className="px-3.5 py-2.5 text-center">
                         <Badge variant="emerald" size="sm">
                           {item.total_sessions} Sesi
                         </Badge>
+                        {item.missing_rate_sessions > 0 && (
+                          <div className="mt-1 text-[10px] text-amber-700">{item.missing_rate_sessions} tanpa tarif</div>
+                        )}
                       </td>
 
                       <td className="px-3.5 py-2.5 font-mono font-bold text-emerald-800 text-xs">

@@ -53,16 +53,31 @@ export function useGuruDetailQuery(id: string, month: string) {
   });
 }
 
-// Hook for updating Payroll Status / Amount for a Teacher & Period
+export function usePayrollQuery(month: string, enabled: boolean) {
+  return useQuery<{
+    teacher_id: string;
+    total_sessions: number;
+    total_amount: number;
+    missing_rate_sessions: number;
+    status: string;
+  }[]>({
+    queryKey: ['payroll', month],
+    enabled,
+    queryFn: async () => {
+      const res = await fetch(`/api/payroll?month=${month}`);
+      if (!res.ok) throw new Error('Gagal mengambil rekap honor');
+      return (await res.json()).data;
+    }
+  });
+}
+
+// Update the payment status of a teacher’s monthly rekap.
 export function useUpdatePayrollMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: {
       teacher_id: string;
       period_month: string;
-      total_sessions?: number;
-      rate_per_session?: number;
-      total_amount?: number;
       status: 'Lunas' | 'Pending' | 'Draft';
     }) => {
       const res = await fetch('/api/payroll', {

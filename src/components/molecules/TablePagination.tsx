@@ -1,4 +1,6 @@
 import React from 'react';
+import { Button } from '@/components/atoms/Button';
+import { NativeSelect } from '@/components/atoms/NativeSelect';
 import { Table } from '@tanstack/react-table';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 
@@ -26,17 +28,18 @@ export function TablePagination<TData>({
         </span>
 
         <div className="flex items-center gap-1 shrink-0">
-          <select
+          <NativeSelect
             value={pageSize}
             onChange={(e) => table.setPageSize(Number(e.target.value))}
-            className="h-8 px-2.5 text-xs font-bold text-slate-800 border border-slate-200/90 bg-white rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs"
+            aria-label="Jumlah baris per halaman"
+            className="h-8 w-auto rounded-lg px-2.5 font-bold"
           >
             {pageSizeOptions.map((size) => (
               <option key={size} value={size}>
                 {size} / hlm
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       </div>
 
@@ -46,41 +49,41 @@ export function TablePagination<TData>({
           Halaman <strong className="text-slate-900">{pageIndex + 1}</strong> dari <strong className="text-slate-900">{totalPages || 1}</strong>
         </span>
 
-        <button
+        <Button variant="plain"
           onClick={() => table.setPageIndex(0)}
           disabled={!table.getCanPreviousPage()}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition shadow-2xs"
           title="Halaman Pertama"
         >
           <ChevronsLeft className="w-4 h-4" />
-        </button>
+        </Button>
 
-        <button
+        <Button variant="plain"
           onClick={() => table.previousPage()}
           disabled={!table.getCanPreviousPage()}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition shadow-2xs"
           title="Halaman Sebelumnya"
         >
           <ChevronLeft className="w-4 h-4" />
-        </button>
+        </Button>
 
-        <button
+        <Button variant="plain"
           onClick={() => table.nextPage()}
           disabled={!table.getCanNextPage()}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition shadow-2xs"
           title="Halaman Selanjutnya"
         >
           <ChevronRight className="w-4 h-4" />
-        </button>
+        </Button>
 
-        <button
+        <Button variant="plain"
           onClick={() => table.setPageIndex(totalPages - 1)}
           disabled={!table.getCanNextPage()}
           className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition shadow-2xs"
           title="Halaman Terakhir"
         >
           <ChevronsRight className="w-4 h-4" />
-        </button>
+        </Button>
       </div>
     </div>
   );
