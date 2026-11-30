@@ -1,11 +1,14 @@
 'use client';
 
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Clock, FileText, Trash2, UserCheck, XCircle } from 'lucide-react';
 import { Badge, type BadgeProps } from '@/components/atoms/Badge';
 import { Button } from '@/components/atoms/Button';
 import { Checkbox } from '@/components/atoms/Checkbox';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
+import { Select, type SelectOption } from '@/components/atoms/Select';
 import { type GroupMeeting, type PresensiItem, useGroupParticipantAttendanceQuery } from '@/hooks/queries/usePresensiQueries';
 import { hasEvaluation } from '@/utils/evaluation';
 
@@ -194,6 +197,54 @@ export function GroupCheckInParticipants({ meeting, selected, pending, onToggle,
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+export function AddGroupMeetingGuest({ meeting, students, disabled }: {
+  meeting: GroupMeeting;
+  students: SelectOption[];
+  disabled: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [studentId, setStudentId] = useState('');
+  const queryClient = useQueryClient();
+  const guest = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch('/api/presensi', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'group', id: meeting.id, addStudentId: id })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Peserta tambahan gagal disimpan.');
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
+      setStudentId('');
+      setIsOpen(false);
+    }
+  });
+  const availableStudents = students.filter((student) => !meeting.students.some((member) => member.id === student.value));
+  if (!availableStudents.length) return null;
+  if (!isOpen) {
+    return <Button type="button" size="sm" variant="outline" disabled={disabled}
+      onClick={() => setIsOpen(true)}>Tambah peserta untuk sesi ini</Button>;
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+      <Label id="group-guest-label">Peserta tambahan</Label>
+      <Select aria-labelledby="group-guest-label" options={availableStudents} value={studentId}
+        onChange={setStudentId} placeholder="Cari siswa aktif" disabled={disabled || guest.isPending} />
+      <p className="text-xs text-slate-600">Siswa ini hanya ditambahkan ke pertemuan yang dipilih.</p>
+      {guest.error && <p role="alert" className="text-xs text-rose-700">{guest.error.message}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" disabled={guest.isPending}
+          onClick={() => { setIsOpen(false); setStudentId(''); guest.reset(); }}>Batal</Button>
+        <Button type="button" size="sm" disabled={!studentId || disabled || guest.isPending}
+          onClick={() => guest.mutate(studentId)}>{guest.isPending ? 'Menambahkan…' : 'Tambahkan peserta'}</Button>
+      </div>
     </div>
   );
 }

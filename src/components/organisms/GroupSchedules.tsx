@@ -1,0 +1,218 @@
+'use client';
+
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import { Trash2, Users } from 'lucide-react';
+import { Badge } from '@/components/atoms/Badge';
+import { Button } from '@/components/atoms/Button';
+import { Card } from '@/components/atoms/Card';
+import { DatePicker } from '@/components/atoms/DatePicker';
+import { Label } from '@/components/atoms/Label';
+import { Modal } from '@/components/atoms/Modal';
+import { Select, type SelectOption } from '@/components/atoms/Select';
+import { toast } from '@/stores/useToastStore';
+import { formatRupiah } from '@/utils/formatters';
+
+interface GroupMember {
+  id: string;
+  name: string;
+  active?: boolean;
+  starts_on?: string | null;
+  ends_on?: string | null;
+}
+
+export interface GroupSchedule {
+  id: string;
+  teacher_id: string;
+  teacher_name: string;
+  title: string;
+  weekday: number;
+  start_time: string;
+  honor_amount: number | null;
+  students: GroupMember[];
+}
+
+export interface LearningGroup {
+  id: string;
+  title: string;
+  teacher_name: string;
+  honor_amount: number;
+  students: GroupMember[];
+  weekly_slots: { day: string; time: string }[];
+}
+
+type MemberChange = { action: 'add' } | { action: 'remove' | 'move'; member: GroupMember };
+
+export function GroupSchedules({ groups, students, canManage, onArchiveGroup }: {
+  groups: LearningGroup[];
+  students: SelectOption[];
+  canManage: boolean;
+  onArchiveGroup?: (group: LearningGroup) => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = groups.find((group) => group.id === selectedId);
+
+  return (
+    <>
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[480px] text-left text-xs">
+          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+            <tr>
+              <th scope="col" className="px-3 py-2.5">Kelompok</th>
+              <th scope="col" className="px-3 py-2.5">Guru</th>
+              <th scope="col" className="px-3 py-2.5">Jadwal</th>
+              <th scope="col" className="px-3 py-2.5">Anggota saat ini</th>
+              <th scope="col" className="px-3 py-2.5 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {groups.map((group) => (
+              <tr key={group.id}>
+                <td className="px-3 py-2.5 font-semibold text-slate-900">{group.title}</td>
+                <td className="px-3 py-2.5">{group.teacher_name}</td>
+                <td className="whitespace-nowrap px-3 py-2.5">
+                  {group.weekly_slots.length ? group.weekly_slots.map((slot) => (
+                    <div key={slot.day + slot.time}>{slot.day}, {slot.time.slice(0, 5)} WIB</div>
+                  )) : 'Belum dijadwalkan'}
+                </td>
+                <td className="px-3 py-2.5">{group.students.filter((member) => member.active !== false).length}</td>
+                <td className="px-3 py-2.5 text-right">
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <Button variant="outline" size="sm" onClick={() => setSelectedId(group.id)}>Lihat detail</Button>
+                    {onArchiveGroup && (
+                      <Button variant="ghost" size="sm" className="w-9 px-0 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                        title="Arsipkan kelompok" aria-label={`Arsipkan ${group.title}`} onClick={() => onArchiveGroup(group)}>
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {!groups.length && <tr><td colSpan={5} className="p-6 text-center text-slate-500">Belum ada kelompok untuk ditampilkan.</td></tr>}
+          </tbody>
+        </table>
+      </Card>
+      {selected && <GroupDetails key={selected.id} group={selected} destinations={groups}
+        students={students} canManage={canManage} onClose={() => setSelectedId(null)} />}
+    </>
+  );
+}
+
+function GroupDetails({ group, destinations, students, canManage, onClose }: {
+  group: LearningGroup;
+  destinations: LearningGroup[];
+  students: SelectOption[];
+  canManage: boolean;
+  onClose: () => void;
+}) {
+  const [change, setChange] = useState<MemberChange | null>(null);
+  const [studentId, setStudentId] = useState('');
+  const [destinationId, setDestinationId] = useState('');
+  const [date, setDate] = useState('');
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: async (selected: MemberChange) => {
+      const response = await fetch(`/api/kelompok/${group.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: selected.action, startDate: date,
+          studentId: selected.action === 'add' ? studentId : selected.member.id,
+          ...(selected.action === 'move' ? { destinationId } : {})
+        })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Anggota kelompok gagal diperbarui.');
+    },
+    onSuccess: async () => {
+      await Promise.all(['learning-groups', 'group-schedule-options', 'weekly-group-schedules', 'group-meetings'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] })));
+      setChange(null);
+      toast.success('Perubahan anggota kelompok tersimpan.');
+    }
+  });
+  const startChange = (next: MemberChange | null) => {
+    mutation.reset();
+    setDate(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }));
+    setStudentId('');
+    setDestinationId('');
+    setChange(next);
+  };
+  const otherGroups = destinations.filter((item) => item.id !== group.id);
+  const eligibleStudents = students.filter((student) => !group.students.some((member) => member.id === student.value));
+  const title = change?.action === 'add' ? 'Tambah siswa'
+    : change?.action === 'move' ? `Pindahkan ${change.member.name}`
+    : change ? `Keluarkan ${change.member.name}` : '';
+
+  return (
+    <Modal isOpen title={group.title} icon={Users} maxWidth="lg"
+      subtitle={`${group.teacher_name} · ${formatRupiah(group.honor_amount)} per pertemuan`}
+      onClose={() => { if (!mutation.isPending) onClose(); }}>
+      {change ? (
+        <form className="space-y-3" onSubmit={(event) => {
+          event.preventDefault();
+          if (!mutation.isPending && date && (change.action !== 'add' || studentId) &&
+            (change.action !== 'move' || destinationId)) mutation.mutate(change);
+        }}>
+          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+          {change.action === 'add' && (
+            <div>
+              <Label id="group-member-student" required>Siswa</Label>
+              <Select aria-labelledby="group-member-student" options={eligibleStudents}
+                value={studentId} onChange={setStudentId} placeholder="Cari siswa aktif" disabled={mutation.isPending} />
+            </div>
+          )}
+          {change.action === 'move' && (
+            <div>
+              <Label id="group-member-destination" required>Kelompok tujuan</Label>
+              <Select aria-labelledby="group-member-destination" options={otherGroups.map((item) => ({
+                value: item.id, label: item.title, subLabel: item.teacher_name
+              }))} value={destinationId} onChange={setDestinationId} placeholder="Pilih kelompok tujuan" disabled={mutation.isPending} />
+            </div>
+          )}
+          <fieldset disabled={mutation.isPending}>
+            <Label htmlFor="group-member-date" required>Tanggal mulai</Label>
+            <DatePicker id="group-member-date" mode="date" value={date}
+              onChange={(value) => setDate(format(value, 'yyyy-MM-dd'))} />
+          </fieldset>
+          <p className="text-xs text-slate-600">Perubahan berlaku untuk pertemuan yang belum dimulai sejak tanggal ini.</p>
+          {mutation.error && <p role="alert" className="text-xs text-rose-700">{mutation.error.message}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={mutation.isPending} onClick={() => startChange(null)}>Batal</Button>
+            <Button type="submit" size="sm" variant={change.action === 'remove' ? 'danger' : 'primary'}
+              disabled={mutation.isPending || !date || (change.action === 'add' && !studentId) || (change.action === 'move' && !destinationId)}>
+              {mutation.isPending ? 'Menyimpan…' : 'Simpan perubahan'}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="space-y-3">
+          {canManage && <Button size="sm" onClick={() => startChange({ action: 'add' })}>Tambah siswa</Button>}
+          {group.students.length ? (
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {group.students.map((member) => (
+                <li key={`${member.id}-${member.starts_on ?? ''}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-slate-900">{member.name}</p>
+                    {member.active === false && <Badge variant="blue" size="sm">Mulai {member.starts_on}</Badge>}
+                    {member.ends_on && <Badge variant="amber" size="sm">Keluar {member.ends_on}</Badge>}
+                  </div>
+                  {canManage && member.active !== false && !member.ends_on && (
+                    <div className="flex gap-1">
+                      {otherGroups.length > 0 && <Button variant="ghost" size="sm"
+                        onClick={() => startChange({ action: 'move', member })}>Pindahkan</Button>}
+                      <Button variant="ghost" size="sm" className="text-rose-700"
+                        onClick={() => startChange({ action: 'remove', member })}>Keluarkan</Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-xs text-slate-600">Kelompok ini belum punya anggota.</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}

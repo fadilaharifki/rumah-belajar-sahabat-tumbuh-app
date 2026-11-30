@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
-import { createGroupSchedule, listGroupSchedules } from './group';
+import { requireSchedulePermission } from './permissions';
+import { createGroupSchedule, listGroupSchedules, listGroupScheduleOptions } from './group';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -8,8 +8,11 @@ const isSupabaseConfigured = Boolean(
 );
 
 export async function GET(request: Request) {
-  const category = new URL(request.url).searchParams.get('category') ?? 'private';
-  if (category === 'group') return listGroupSchedules();
+  const query = new URL(request.url).searchParams;
+  const category = query.get('category') ?? 'private';
+  if (category === 'group') {
+    return query.get('view') === 'options' ? listGroupScheduleOptions() : listGroupSchedules();
+  }
   if (category !== 'private') {
     return NextResponse.json({ error: 'Kategori jadwal tidak valid.' }, { status: 400 });
   }
@@ -18,11 +21,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ data: [], source: 'mock' });
   }
 
+  const client = await requireSchedulePermission('jadwal', 'read', { allowPresensi: true });
+  if (client instanceof NextResponse) return client;
+
   try {
     let data: any = null;
     let queryErr: any = null;
 
-    const jRes1 = await supabase
+    const jRes1 = await client
       .from('schedules')
       .select('*, teachers(id, name, photo_url, phone, users!user_id(avatar_url)), students!fk_schedules_student(id, name, grade, avatar_url, status, is_deleted, deleted_at)')
       .eq('category', 'private')
@@ -31,7 +37,7 @@ export async function GET(request: Request) {
     if (!jRes1.error && jRes1.data) {
       data = jRes1.data;
     } else {
-      const jRes2 = await supabase
+      const jRes2 = await client
         .from('schedules')
         .select('*, teachers(id, name, photo_url, phone), students!fk_schedules_student(id, name, grade, avatar_url, status, is_deleted, deleted_at)')
         .eq('category', 'private')
@@ -110,8 +116,11 @@ export async function POST(request: Request) {
     };
 
     if (isSupabaseConfigured) {
+      const client = await requireSchedulePermission('jadwal', 'create');
+      if (client instanceof NextResponse) return client;
+
       let data: any = null;
-      const insRes1 = await supabase
+      const insRes1 = await client
         .from('schedules')
         .insert([newSchedule])
         .select('*, teachers(id, name, photo_url, phone, users!user_id(avatar_url)), students!fk_schedules_student(id, name, grade, avatar_url)')
@@ -120,7 +129,7 @@ export async function POST(request: Request) {
       if (!insRes1.error && insRes1.data) {
         data = insRes1.data;
       } else {
-        const insRes2 = await supabase
+        const insRes2 = await client
           .from('schedules')
           .insert([newSchedule])
           .select('*, teachers(id, name, photo_url, phone), students!fk_schedules_student(id, name, grade, avatar_url)')

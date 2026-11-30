@@ -58,6 +58,10 @@ export const PERMISSION_GROUPS = [
     ]
   },
   {
+    name: 'Kelompok',
+    items: ALL_CRUD_PERMISSIONS.filter((permission) => permission.group === 'Kelompok')
+  },
+  {
     name: 'Data Guru / Pengajar',
     items: [
       { key: 'guru:read', label: 'Melihat Data Guru (Read)' },

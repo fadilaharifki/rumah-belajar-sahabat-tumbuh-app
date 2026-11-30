@@ -1,8 +1,8 @@
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useRoleStore } from '@/stores/useRoleStore';
 
-export type CRUDAction = 'create' | 'read' | 'update' | 'delete' | 'export' | 'manage' | 'approve' | 'bypass_schedule';
-export type Resource = 'dashboard' | 'presensi' | 'jadwal' | 'guru' | 'siswa' | 'wali' | 'staff' | 'penggajian' | 'roles';
+export type CRUDAction = 'create' | 'read' | 'update' | 'delete' | 'export' | 'manage' | 'approve' | 'bypass_schedule' | 'soft_delete';
+export type Resource = 'dashboard' | 'presensi' | 'jadwal' | 'kelompok' | 'guru' | 'siswa' | 'wali' | 'staff' | 'penggajian' | 'roles';
 
 export const useAbility = () => {
   const { activeRole, user, userPermissions } = useAuthStore();

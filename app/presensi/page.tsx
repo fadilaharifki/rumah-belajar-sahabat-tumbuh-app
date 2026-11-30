@@ -24,7 +24,7 @@ import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useJadwalQuery } from '@/hooks/queries/useJadwalQueries';
 import { toast } from '@/stores/useToastStore';
 import { useAbility } from '@/hooks/useAbility';
-import { canRecordGroupAttendance, GroupCheckInParticipants, GroupMeetingDetails, GroupMeetingStatus, needsGroupEvaluationRevision } from '@/components/organisms/GroupMeetingAttendance';
+import { AddGroupMeetingGuest, canRecordGroupAttendance, GroupCheckInParticipants, GroupMeetingDetails, GroupMeetingStatus, needsGroupEvaluationRevision } from '@/components/organisms/GroupMeetingAttendance';
 import { Card } from '@/components/atoms/Card';
 import { Textarea } from '@/components/atoms/Textarea';
 import { Button } from '@/components/atoms/Button';
@@ -787,13 +787,20 @@ export default function PresensiPage() {
           </div>
 
           {isGroupCheckIn && checkInGroup && (
-            <GroupCheckInParticipants
-              meeting={checkInGroup}
-              selected={ciGroupStudents}
-              pending={isCheckInSaving}
-              onToggle={(id, checked) => setCiGroupStudents((ids) => checked ? [...ids, id] : ids.filter((value) => value !== id))}
-              onRemove={canDeletePresensi && !checkInGroup.paid ? (id) => deletePresensiMutation.mutate(id) : undefined}
-            />
+            <>
+              <GroupCheckInParticipants
+                meeting={checkInGroup}
+                selected={ciGroupStudents}
+                pending={isCheckInSaving}
+                onToggle={(id, checked) => setCiGroupStudents((ids) => checked ? [...ids, id] : ids.filter((value) => value !== id))}
+                onRemove={canDeletePresensi && !checkInGroup.paid ? (id) => deletePresensiMutation.mutate(id) : undefined}
+              />
+              {can('update', 'kelompok') && !checkInGroup.paid && (
+                <AddGroupMeetingGuest key={checkInGroup.id} meeting={checkInGroup} disabled={isCheckInSaving}
+                  students={students.filter((student) => student.status === 'Aktif' && !student.is_deleted)
+                    .map((student) => ({ value: student.id, label: student.name, subLabel: student.grade }))} />
+              )}
+            </>
           )}
 
           {/* Card Verifikasi Jadwal Siswa */}

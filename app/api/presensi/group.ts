@@ -69,9 +69,17 @@ export async function updateGroupMeeting(body: Record<string, unknown>) {
   const client = await getSessionClient();
   if (!client) return signInRequired();
 
-  const { id, presentStudents, review, check_in } = body;
+  const { id, presentStudents, review, check_in, addStudentId } = body;
   if (!isId(id)) {
     return NextResponse.json({ error: 'Pertemuan tidak valid.' }, { status: 400 });
+  }
+  if (addStudentId !== undefined) {
+    if (!isId(addStudentId)) return NextResponse.json({ error: 'Siswa tidak valid.' }, { status: 400 });
+    const { error } = await client.rpc('add_group_meeting_guest', { target_meeting: id, target_student: addStudentId });
+    if (error?.code === 'PGRST202') {
+      return NextResponse.json({ error: 'Penambahan peserta sesi memerlukan migrasi 31.' }, { status: 503 });
+    }
+    return error ? actionError(error) : NextResponse.json({ success: true });
   }
   if (isRoster(presentStudents)) {
     if (check_in !== undefined && (typeof check_in !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(check_in))) {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
+import { requireSchedulePermission } from '../permissions';
 import { endGroupSchedule } from '../group';
 
 const isSupabaseConfigured = Boolean(
@@ -26,6 +26,9 @@ export async function PUT(
     const { teacher_id, student_id, day_of_week, start_time, end_time, room, status } = body;
 
     if (isSupabaseConfigured) {
+      const client = await requireSchedulePermission('jadwal', 'update');
+      if (client instanceof NextResponse) return client;
+
       const updateData: Record<string, any> = {};
       if (teacher_id) updateData.teacher_id = teacher_id;
       if (student_id) updateData.student_id = student_id;
@@ -35,7 +38,7 @@ export async function PUT(
       if (room !== undefined) updateData.room = room;
       if (status !== undefined) updateData.status = status;
 
-      const { data, error } = await supabase
+      const { data, error } = await client
         .from('schedules')
         .update(updateData)
         .eq('category', 'private')
@@ -86,7 +89,14 @@ export async function DELETE(
     }
 
     if (isSupabaseConfigured) {
-      const { error } = await supabase.from('schedules').delete().eq('category', 'private').eq('id', id);
+      const client = await requireSchedulePermission('jadwal', 'delete');
+      if (client instanceof NextResponse) return client;
+
+      const { data, error } = await client.from('schedules').delete().eq('category', 'private').eq('id', id)
+        .select('id').maybeSingle();
+      if (!error && !data) {
+        return NextResponse.json({ success: false, error: 'Jadwal privat tidak ditemukan.' }, { status: 404 });
+      }
       if (error) throw error;
     }
 
