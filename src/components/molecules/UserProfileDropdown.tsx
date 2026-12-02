@@ -115,7 +115,7 @@ export const UserProfileDropdown: React.FC = () => {
           {/* Actions List */}
           <div className="space-y-1 pt-1 border-t border-slate-100">
             <Link
-              href="/pengaturan"
+              href="/settings"
               onClick={() => setIsOpen(false)}
               className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 hover:text-emerald-800 hover:bg-emerald-50/80 transition-all duration-150 group"
             >

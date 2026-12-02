@@ -40,7 +40,7 @@ export const Sidebar: React.FC = () => {
   const { isSidebarOpen, isSidebarCollapsed, toggleSidebar, closeSidebar, toggleSidebarCollapse } = useUIStore();
   const { can } = useAbility();
   const { user } = useAuthStore();
-  const [closedSections, setClosedSections] = useState<Record<string, boolean>>({});
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
   const canApprove = can('approve', 'attendance');
 
@@ -59,38 +59,38 @@ export const Sidebar: React.FC = () => {
     {
       label: 'Kegiatan Belajar',
       items: [
-        { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'schedules') },
-        { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'attendance') },
+        { name: 'Jadwal Ngajar', href: '/schedules', icon: CalendarDays, isVisible: can('read', 'schedules') },
+        { name: 'Presensi Check-In', href: '/attendance', icon: Camera, isVisible: can('read', 'attendance') },
         { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove },
       ],
     },
     {
       label: 'Data Master',
       items: [
-        { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'students') },
-        { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'parents') },
-        { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
-        { name: 'Staf', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
-        { name: 'Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'groups') },
+        { name: 'Siswa', href: '/students', icon: GraduationCap, isVisible: can('read', 'students') },
+        { name: 'Wali Siswa', href: '/parents', icon: HeartHandshake, isVisible: can('read', 'parents') },
+        { name: 'Guru', href: '/teachers', icon: UserCheck, isVisible: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
+        { name: 'Staf', href: '/staff', icon: Users, isVisible: can('read', 'staff') },
+        { name: 'Kelompok', href: '/groups', icon: UsersRound, isVisible: can('read', 'groups') },
       ],
     },
     {
       label: 'Keuangan',
       items: [
-        { name: 'Rekap Penggajian', href: '/penggajian', icon: Calculator, isVisible: can('read', 'payroll') },
+        { name: 'Rekap Penggajian', href: '/payroll', icon: Calculator, isVisible: can('read', 'payroll') },
       ],
     },
     {
       label: 'Administrasi',
       items: [
-        { name: 'Data Pengguna', href: '/data-pengguna', icon: UserCog, isVisible: can('manage', 'roles') },
-        { name: 'Manajemen Peran', href: '/manajemen-peran', icon: ShieldCheck, isVisible: can('manage', 'roles') },
+        { name: 'Data Pengguna', href: '/users', icon: UserCog, isVisible: can('manage', 'roles') },
+        { name: 'Manajemen Peran', href: '/roles', icon: ShieldCheck, isVisible: can('manage', 'roles') },
       ],
     },
     {
       label: 'Akun',
       items: [
-        { name: 'Pengaturan Profil', href: '/pengaturan', icon: Settings, isVisible: true },
+        { name: 'Pengaturan Profil', href: '/settings', icon: Settings, isVisible: true },
       ],
     },
   ];
@@ -147,7 +147,7 @@ export const Sidebar: React.FC = () => {
           {/* Navigation Links */}
           <nav aria-label="Navigasi utama" className="space-y-3">
             {visibleSections.map(({ label, items }, index) => {
-              const isOpen = !label || isSidebarCollapsed || !closedSections[label];
+              const isOpen = !label || isSidebarCollapsed || Boolean(openSections[label]);
               const hasActiveRoute = items.some((item) => isRouteActive(pathname, item.href));
               const sectionId = `sidebar-section-${items[0].href.slice(1)}`;
               return (
@@ -166,7 +166,7 @@ export const Sidebar: React.FC = () => {
                             type="button"
                             aria-expanded={isOpen}
                             aria-controls={sectionId}
-                            onClick={() => setClosedSections((current) => ({
+                            onClick={() => setOpenSections((current) => ({
                               ...current,
                               [label]: !current[label],
                             }))}

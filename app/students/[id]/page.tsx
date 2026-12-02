@@ -172,7 +172,7 @@ export default function DetailSiswaPage() {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-4">
         <h2 className="text-xl font-bold text-slate-900">Siswa Tidak Ditemukan</h2>
-        <Button variant="outline" onClick={() => router.push('/data-siswa')}>
+        <Button variant="outline" onClick={() => router.push('/students')}>
           Kembali ke Daftar Siswa
         </Button>
       </div>
@@ -192,7 +192,7 @@ export default function DetailSiswaPage() {
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 sm:pb-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
-              onClick={() => router.push('/data-siswa')}
+              onClick={() => router.push('/students')}
               className="p-1 sm:p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0"
               title="Kembali ke Daftar Siswa"
             >

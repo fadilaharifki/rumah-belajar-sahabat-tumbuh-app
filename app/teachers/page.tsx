@@ -101,7 +101,7 @@ export default function DataGuruPage() {
   const ownTeacherId = can('read_own', 'teachers') ? user?.teacher_id : undefined;
 
   useEffect(() => {
-    if (!canListGuru && ownTeacherId) router.replace(`/data-guru/${ownTeacherId}`);
+    if (!canListGuru && ownTeacherId) router.replace(`/teachers/${ownTeacherId}`);
   }, [canListGuru, ownTeacherId, router]);
 
   // TanStack Query Hooks for Guru with BE sorting
@@ -453,7 +453,7 @@ export default function DataGuruPage() {
               size="sm"
               onClick={(e) => {
                 e.stopPropagation();
-                router.push(`/data-guru/${info.row.original.id}`);
+                router.push(`/teachers/${info.row.original.id}`);
               }}
               className="text-xs group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 transition"
             >
@@ -875,7 +875,7 @@ export default function DataGuruPage() {
                         if (isBulkMode) {
                           toggleSelectOne(row.original.id);
                         } else {
-                          router.push(`/data-guru/${row.original.id}`);
+                          router.push(`/teachers/${row.original.id}`);
                         }
                       }}
                       className={`hover:bg-emerald-50/40 cursor-pointer transition group ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''

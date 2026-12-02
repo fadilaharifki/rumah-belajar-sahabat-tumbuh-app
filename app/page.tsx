@@ -90,14 +90,14 @@ export default function DashboardPage() {
 
   // Clean, permission-filtered mobile quick links
   const mobileQuickLinks = [
-    { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, color: 'bg-amber-100 text-amber-900 border-amber-200', isVisible: can('read', 'students') },
-    { name: 'Jadwal', href: '/jadwal', icon: CalendarDays, color: 'bg-emerald-100 text-emerald-900 border-emerald-200', isVisible: can('read', 'schedules') },
-    { name: 'Guru', href: '/data-guru', icon: Users, color: 'bg-teal-100 text-teal-900 border-teal-200', isVisible: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
-    { name: 'Wali', href: '/data-wali', icon: HeartHandshake, color: 'bg-blue-100 text-blue-900 border-blue-200', isVisible: can('read', 'parents') },
-    { name: 'Staff', href: '/data-staff', icon: UserCheck, color: 'bg-indigo-100 text-indigo-900 border-indigo-200', isVisible: can('read', 'staff') },
-    { name: 'Pengguna', href: '/data-pengguna', icon: UserCog, color: 'bg-purple-100 text-purple-900 border-purple-200', isVisible: can('manage', 'roles') },
-    { name: 'Payroll', href: '/penggajian', icon: Calculator, color: 'bg-rose-100 text-rose-900 border-rose-200', isVisible: can('read', 'payroll') },
-    { name: 'Akun', href: '/pengaturan', icon: Settings, color: 'bg-slate-100 text-slate-900 border-slate-200', isVisible: true },
+    { name: 'Siswa', href: '/students', icon: GraduationCap, color: 'bg-amber-100 text-amber-900 border-amber-200', isVisible: can('read', 'students') },
+    { name: 'Jadwal', href: '/schedules', icon: CalendarDays, color: 'bg-emerald-100 text-emerald-900 border-emerald-200', isVisible: can('read', 'schedules') },
+    { name: 'Guru', href: '/teachers', icon: Users, color: 'bg-teal-100 text-teal-900 border-teal-200', isVisible: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
+    { name: 'Wali', href: '/parents', icon: HeartHandshake, color: 'bg-blue-100 text-blue-900 border-blue-200', isVisible: can('read', 'parents') },
+    { name: 'Staff', href: '/staff', icon: UserCheck, color: 'bg-indigo-100 text-indigo-900 border-indigo-200', isVisible: can('read', 'staff') },
+    { name: 'Pengguna', href: '/users', icon: UserCog, color: 'bg-purple-100 text-purple-900 border-purple-200', isVisible: can('manage', 'roles') },
+    { name: 'Payroll', href: '/payroll', icon: Calculator, color: 'bg-rose-100 text-rose-900 border-rose-200', isVisible: can('read', 'payroll') },
+    { name: 'Akun', href: '/settings', icon: Settings, color: 'bg-slate-100 text-slate-900 border-slate-200', isVisible: true },
   ].filter((item) => item.isVisible);
 
   const displayRoleName = user?.role_name
@@ -153,7 +153,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <Link
-            href="/presensi?tab=pending"
+            href="/attendance?tab=pending"
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs shrink-0 cursor-pointer"
           >
             <span>Review & Approval</span>
@@ -291,7 +291,7 @@ export default function DashboardPage() {
               )}
             </div>
 
-            <Link href="/penggajian">
+            <Link href="/payroll">
               <Badge variant="emerald" size="md" className="cursor-pointer hover:bg-emerald-200 transition">
                 {isTeacher ? 'Lihat Slip Gaji Saya' : 'Lihat Rekap Payroll Lengkap'} <ArrowRight className="w-4 h-4 ml-1" />
               </Badge>

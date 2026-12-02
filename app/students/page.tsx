@@ -440,7 +440,7 @@ export default function DataSiswaPage() {
                     size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
-                      router.push(`/data-siswa/${info.row.original.id}`);
+                      router.push(`/students/${info.row.original.id}`);
                     }}
                     className="text-xs group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 transition cursor-pointer"
                   >
@@ -986,7 +986,7 @@ export default function DataSiswaPage() {
                           if (isBulkMode) {
                             toggleSelectOne(row.original.id);
                           } else {
-                            router.push(`/data-siswa/${row.original.id}`);
+                            router.push(`/students/${row.original.id}`);
                           }
                         }}
                         className={`hover:bg-emerald-50/40 cursor-pointer transition group ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''
@@ -1023,7 +1023,7 @@ export default function DataSiswaPage() {
                     if (isBulkMode) {
                       toggleSelectOne(std.id);
                     } else {
-                      router.push(`/data-siswa/${std.id}`);
+                      router.push(`/students/${std.id}`);
                     }
                   }}
                   className={`p-4 space-y-3 bg-white border transition cursor-pointer rounded-2xl min-w-0 overflow-hidden ${selectedIds.includes(std.id)
@@ -1123,7 +1123,7 @@ export default function DataSiswaPage() {
                         size="sm"
                         onClick={(e) => {
                           e.stopPropagation();
-                          router.push(`/data-siswa/${std.id}`);
+                          router.push(`/students/${std.id}`);
                         }}
                         className="text-xs justify-center py-1 font-bold"
                       >
