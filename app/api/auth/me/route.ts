@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { supabase, createIsolatedClient } from '@/lib/supabaseClient';
+import { getSessionClient } from '@/lib/serverAuth';
 
 const isSupabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -32,43 +32,28 @@ export async function GET(request: Request) {
       });
     }
 
-    // Query user profile by email if provided from client's isolated session
-    let dbUser: any = null;
-    let supaEmail = paramEmail;
-
-    if (paramEmail) {
-      const { data } = await supabase
-        .from('users')
-        .select('*, roles(*)')
-        .eq('email', paramEmail)
-        .maybeSingle();
-
-      dbUser = data;
+    const client = await getSessionClient();
+    const { data: auth } = await client?.auth.getUser() ?? {};
+    if (!client || !auth?.user) {
+      return NextResponse.json({ success: false, error: 'Sesi login tidak valid.' }, { status: 401 });
     }
 
-    // Default fallback values
-    let roleId = dbUser?.role_id || DEFAULT_ADMIN_ROLE_UUID;
-    let fullName = dbUser?.full_name || supaEmail || 'Pengguna Sahabat Tumbuh';
-    let avatarUrl = dbUser?.avatar_url || '';
-    let category = dbUser?.category || 'Pemilik';
-
-    // Resolve linked Teacher ID or Parent ID if applicable
-    let teacherId: string | undefined = undefined;
-    let parentId: string | undefined = undefined;
-
-    if (supaEmail || dbUser?.id) {
-      const emailFilter = supaEmail ? `email.ilike.${supaEmail}` : '';
-      const userFilter = dbUser?.id ? `user_id.eq.${dbUser.id}` : '';
-      const combinedOr = [emailFilter, userFilter].filter(Boolean).join(',');
-
-      const [{ data: teacherData }, { data: parentData }] = await Promise.all([
-        supabase.from('teachers').select('id').or(combinedOr).maybeSingle(),
-        supabase.from('parents').select('id').or(combinedOr).maybeSingle()
-      ]);
-
-      if (teacherData) teacherId = teacherData.id;
-      if (parentData) parentId = parentData.id;
+    const { data: dbUser, error: userError } = await client.from('users')
+      .select('id, role_id, full_name, avatar_url, category, status, roles(name)')
+      .eq('auth_user_id', auth.user.id).maybeSingle();
+    if (userError) throw userError;
+    if (!dbUser || dbUser.status !== 'Aktif') {
+      return NextResponse.json({ success: false, error: 'Akun aktif diperlukan.' }, { status: 403 });
     }
+
+    const { role_id: roleId, category } = dbUser;
+    const supaEmail = auth.user.email;
+    const fullName = dbUser.full_name || supaEmail || 'Pengguna Sahabat Tumbuh';
+    const avatarUrl = dbUser.avatar_url || '';
+    const [{ data: teacherData }, { data: parentData }] = await Promise.all([
+      client.from('teachers').select('id').eq('user_id', dbUser.id).order('id').limit(1).maybeSingle(),
+      client.from('parents').select('id').eq('user_id', dbUser.id).order('id').limit(1).maybeSingle(),
+    ]);
 
     // Determine user role string
     let roleStr: 'admin' | 'staff' | 'teacher' | 'parent' = 'admin';
@@ -78,7 +63,8 @@ export async function GET(request: Request) {
     else if (roleId === DEFAULT_TEACHER_ROLE_UUID || category === 'Guru') roleStr = 'teacher';
 
     // Fetch role name
-    let roleName = dbUser?.roles?.name;
+    const role = Array.isArray(dbUser.roles) ? dbUser.roles[0] : dbUser.roles;
+    let roleName = role?.name;
     if (!roleName && roleId) {
       if (roleId === '55555555-5555-5555-5555-000000000005') roleName = 'Guru Senior / Koordinator';
       else if (roleId === DEFAULT_ADMIN_ROLE_UUID) roleName = 'Pemilik / Admin Utama';
@@ -88,29 +74,28 @@ export async function GET(request: Request) {
     }
 
     // Fetch active permissions for this role
-    const { data: rolePerms } = await supabase
-      .from('role_permissions')
-      .select('permission_key')
-      .eq('role_id', roleId);
-
-    const permissions = rolePerms ? rolePerms.map((rp) => rp.permission_key) : ['ALL_ACCESS'];
+    const { data: rolePerms, error: permissionsError } = roleId
+      ? await client.from('role_permissions').select('permission_key').eq('role_id', roleId)
+      : { data: [], error: null };
+    if (permissionsError) throw permissionsError;
+    const permissions = (rolePerms ?? []).map((permission) => permission.permission_key);
 
     return NextResponse.json({
       success: true,
       user: {
-        id: dbUser?.auth_user_id || dbUser?.id || crypto.randomUUID(),
+        id: auth.user.id,
         full_name: fullName,
-        email: supaEmail || 'admin@sahabattumbuh.com',
+        email: supaEmail ?? '',
         role: roleStr,
         role_id: roleId,
         role_name: roleName,
-        teacher_id: teacherId,
-        parent_id: parentId,
+        teacher_id: teacherData?.id,
+        parent_id: parentData?.id,
         avatar_url: avatarUrl
       },
       permissions
     });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: 'Gagal memuat profil pengguna.' }, { status: 500 });
   }
 }

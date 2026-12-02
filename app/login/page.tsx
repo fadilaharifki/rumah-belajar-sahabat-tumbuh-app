@@ -67,7 +67,7 @@ export default function LoginPage() {
                 icon={Mail}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@rbst.com"
+                placeholder="nama@sahabattumbuh.com"
               />
             </div>
 

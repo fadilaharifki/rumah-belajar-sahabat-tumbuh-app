@@ -1,3 +1,4 @@
+import type { ApiResponse } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Teacher, Student } from '@/hooks/useMasterData';
 import { toast } from '@/stores/useToastStore';
@@ -17,9 +18,10 @@ export const useTeachersQuery = () => {
     queryKey: ['teachers'],
     queryFn: async () => {
       const res = await fetch('/api/guru');
+      const result: ApiResponse<Teacher[]> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
       if (!res.ok) throw new Error('Gagal mengambil data guru');
-      const json = await res.json();
-      return json.data || [];
+      return result.data;
     },
     staleTime: 1000 * 60 * 5 // 5 minutes cache
   });
@@ -35,14 +37,19 @@ export const useCreateTeacherMutation = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newTeacher)
       });
+      const result: ApiResponse<Teacher> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
       if (!res.ok) throw new Error('Gagal menyimpan data guru baru');
-      return res.json();
+      return result;
     },
     onSuccess: (resData) => {
       queryClient.invalidateQueries({ queryKey: ['teachers'] });
+      queryClient.invalidateQueries({ queryKey: ['guru'] });
+      queryClient.invalidateQueries({ queryKey: ['dropdown', 'guru'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success(`Data guru "${resData?.data?.name || 'baru'}" berhasil disimpan!`);
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(`Gagal menyimpan guru: ${err.message}`);
     }
   });

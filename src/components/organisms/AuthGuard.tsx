@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, Lock, Sprout } from 'lucide-react';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { useAuth } from '@/hooks/useAuth';
 import { useAbility, CRUDAction, Resource } from '@/hooks/useAbility';
 import { Button } from '../atoms/Button';
 import { Card } from '../atoms/Card';
@@ -17,7 +17,7 @@ const ROUTE_PERMISSIONS: Record<string, { action: CRUDAction; resource: Resource
   '/presensi': { action: 'read', resource: 'presensi' },
   '/jadwal': { action: 'read', resource: 'jadwal' },
   '/kelompok': { action: 'read', resource: 'kelompok' },
-  '/data-guru': { action: 'read', resource: 'guru' },
+  '/data-guru': { action: 'list', resource: 'guru' },
   '/data-siswa': { action: 'read', resource: 'siswa' },
   '/data-wali': { action: 'read', resource: 'wali' },
   '/data-staff': { action: 'read', resource: 'staff' },
@@ -29,7 +29,7 @@ const ROUTE_PERMISSIONS: Record<string, { action: CRUDAction; resource: Resource
 export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { user } = useAuthStore();
+  const { user } = useAuth();
   const { can } = useAbility();
   const [hasMounted, setHasMounted] = useState(false);
 
@@ -44,9 +44,15 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
     (route) => pathname === route || (route !== '/' && pathname.startsWith(route))
   );
 
-  const isAllowed = isAuthenticated
-    ? (reqPerm ? can(ROUTE_PERMISSIONS[reqPerm].action, ROUTE_PERMISSIONS[reqPerm].resource) : true)
-    : false;
+  const ownGuruPath = user?.teacher_id ? `/data-guru/${user.teacher_id}` : null;
+  const canReadOwnGuru = Boolean(ownGuruPath && can('read_own', 'guru'));
+  const isAllowed = isAuthenticated && (
+    pathname === '/data-guru'
+      ? can('list', 'guru') || canReadOwnGuru
+      : pathname.startsWith('/data-guru/')
+        ? can('read', 'guru') || (canReadOwnGuru && pathname === ownGuruPath)
+        : !reqPerm || can(ROUTE_PERMISSIONS[reqPerm].action, ROUTE_PERMISSIONS[reqPerm].resource)
+  );
 
   useEffect(() => {
     if (hasMounted) {
@@ -100,7 +106,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
             <p className="text-xs text-slate-600 font-medium mt-1">
               Halaman <strong className="text-slate-900">{pathname}</strong> membutuhkan izin (ability): {' '}
               <span className="font-semibold text-emerald-800">
-                {reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
+                {pathname.startsWith('/data-guru/') ? 'guru:read atau guru:read_own' : reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
               </span>.
             </p>
           </div>

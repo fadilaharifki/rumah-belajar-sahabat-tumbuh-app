@@ -16,11 +16,13 @@ import {
   ShieldCheck,
   ClipboardCheck
 } from 'lucide-react';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 
 export const MobileBottomNav: React.FC = () => {
   const pathname = usePathname();
   const { can } = useAbility();
+  const { user } = useAuthStore();
 
   if (pathname === '/login') return null;
 
@@ -33,7 +35,7 @@ export const MobileBottomNav: React.FC = () => {
   const candidateItems = [
     { key: 'approval', label: 'Approval', href: '/approval', icon: ClipboardCheck, isAllowed: can('approve', 'presensi') },
     { key: 'jadwal', label: 'Jadwal', href: '/jadwal', icon: CalendarDays, isAllowed: can('read', 'jadwal') },
-    { key: 'guru', label: 'Guru', href: '/data-guru', icon: UserCheck, isAllowed: can('read', 'guru') },
+    { key: 'guru', label: 'Guru', href: '/data-guru', icon: UserCheck, isAllowed: can('list', 'guru') || Boolean(user?.teacher_id && can('read_own', 'guru')) },
     { key: 'siswa', label: 'Siswa', href: '/data-siswa', icon: GraduationCap, isAllowed: can('read', 'siswa') },
     { key: 'wali', label: 'Wali', href: '/data-wali', icon: HeartHandshake, isAllowed: can('read', 'wali') },
     { key: 'staff', label: 'Staff', href: '/data-staff', icon: Users, isAllowed: can('read', 'staff') },

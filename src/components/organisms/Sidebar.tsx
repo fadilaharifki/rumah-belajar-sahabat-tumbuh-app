@@ -23,6 +23,7 @@ import {
   type LucideIcon
 } from 'lucide-react';
 import { useUIStore } from '@/stores/useUIStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 
 type NavigationSection = {
@@ -39,6 +40,7 @@ export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const { isSidebarOpen, isSidebarCollapsed, toggleSidebar, closeSidebar, toggleSidebarCollapse } = useUIStore();
   const { can } = useAbility();
+  const { user } = useAuthStore();
   const [closedSections, setClosedSections] = useState<Record<string, boolean>>({});
 
   const canApprove = can('approve', 'presensi');
@@ -69,7 +71,7 @@ export const Sidebar: React.FC = () => {
       items: [
         { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'siswa') },
         { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
-        { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('read', 'guru') },
+        { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('list', 'guru') || Boolean(user?.teacher_id && can('read_own', 'guru')) },
         { name: 'Staf', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
       ],
     },

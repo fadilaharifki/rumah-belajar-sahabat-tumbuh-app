@@ -92,7 +92,7 @@ export default function DashboardPage() {
   const mobileQuickLinks = [
     { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, color: 'bg-amber-100 text-amber-900 border-amber-200', isVisible: can('read', 'siswa') },
     { name: 'Jadwal', href: '/jadwal', icon: CalendarDays, color: 'bg-emerald-100 text-emerald-900 border-emerald-200', isVisible: can('read', 'jadwal') },
-    { name: 'Guru', href: '/data-guru', icon: Users, color: 'bg-teal-100 text-teal-900 border-teal-200', isVisible: can('read', 'guru') },
+    { name: 'Guru', href: '/data-guru', icon: Users, color: 'bg-teal-100 text-teal-900 border-teal-200', isVisible: can('list', 'guru') || Boolean(user?.teacher_id && can('read_own', 'guru')) },
     { name: 'Wali', href: '/data-wali', icon: HeartHandshake, color: 'bg-blue-100 text-blue-900 border-blue-200', isVisible: can('read', 'wali') },
     { name: 'Staff', href: '/data-staff', icon: UserCheck, color: 'bg-indigo-100 text-indigo-900 border-indigo-200', isVisible: can('read', 'staff') },
     { name: 'Pengguna', href: '/data-pengguna', icon: UserCog, color: 'bg-purple-100 text-purple-900 border-purple-200', isVisible: can('manage', 'roles') },
@@ -215,7 +215,7 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        {can('read', 'guru') && (
+        {can('list', 'guru') && (
           <Card variant="amber" className="p-4 sm:p-6 space-y-2 sm:space-y-3 hover:scale-[1.01] transition">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-amber-900">

@@ -10,7 +10,7 @@ import { DatePicker } from '@/components/atoms/DatePicker';
 import { Label } from '@/components/atoms/Label';
 import { Select } from '@/components/atoms/Select';
 import { useLogoutMutation } from '@/hooks/queries/useAuthQueries';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { formatRupiah } from '@/utils/formatters';
 
 interface StudentSessionRate {
@@ -28,7 +28,7 @@ class RateRequestError extends Error {
 
 export function StudentSessionRates({ studentId }: { studentId: string }) {
   const queryClient = useQueryClient();
-  const { data: teachers = [] } = useGuruQuery();
+  const { data: teachers = [] } = useGuruOptionsQuery(true);
   const logout = useLogoutMutation();
   const queryKey = ['student-session-rates', studentId];
   const endpoint = `/api/siswa/${studentId}/tarif`;

@@ -40,7 +40,9 @@ export const ALL_CRUD_PERMISSIONS: PermissionItem[] = [
   { key: 'kelompok:soft_delete', label: 'Arsipkan Kelompok (Soft Delete)', group: 'Kelompok' },
 
   // Guru
-  { key: 'guru:read', label: 'Read (Melihat Data Guru)', group: 'Data Guru / Pengajar' },
+  { key: 'guru:list', label: 'Melihat daftar guru', group: 'Data Guru / Pengajar' },
+  { key: 'guru:read', label: 'Melihat detail guru', group: 'Data Guru / Pengajar' },
+  { key: 'guru:read_own', label: 'Melihat profil guru sendiri', group: 'Data Guru / Pengajar' },
   { key: 'guru:create', label: 'Create (Menambah Guru Baru)', group: 'Data Guru / Pengajar' },
   { key: 'guru:update', label: 'Update (Mengedit Data Guru)', group: 'Data Guru / Pengajar' },
   { key: 'guru:delete', label: 'Delete (Menghapus Data Guru)', group: 'Data Guru / Pengajar' },
@@ -92,13 +94,13 @@ export const useRoleStore = create<RoleStoreState>((set) => ({
       id: '22222222-2222-2222-2222-000000000002',
       name: 'Pengajar / Guru Pendamping',
       description: 'Bisa melihat dashboard, presensi, jadwal, data guru & siswa, serta menginput jurnal catatan sesi',
-      permissions: ['dashboard:read', 'presensi:read', 'presensi:create', 'jadwal:read', 'jadwal:create', 'guru:read', 'siswa:read', 'siswa:create', 'siswa:update', 'wali:read']
+      permissions: ['dashboard:read', 'presensi:read', 'presensi:create', 'jadwal:read', 'jadwal:create', 'guru:read_own', 'siswa:read', 'siswa:create', 'siswa:update', 'wali:read']
     },
     {
       id: '55555555-5555-5555-5555-000000000005',
       name: 'Guru Senior / Koordinator',
       description: 'Pengajar senior yang bertugas mengajar sekaligus memverifikasi & approval laporan evaluasi guru junior',
-      permissions: ['dashboard:read', 'presensi:read', 'presensi:create', 'presensi:approve', 'jadwal:read', 'jadwal:create', 'guru:read', 'siswa:read', 'siswa:create', 'siswa:update', 'wali:read']
+      permissions: ['dashboard:read', 'presensi:read', 'presensi:create', 'presensi:approve', 'jadwal:read', 'jadwal:create', 'guru:list', 'guru:read', 'siswa:read', 'siswa:create', 'siswa:update', 'wali:read']
     },
     {
       id: '33333333-3333-3333-3333-000000000003',
@@ -110,7 +112,7 @@ export const useRoleStore = create<RoleStoreState>((set) => ({
       id: '44444444-4444-4444-4444-000000000004',
       name: 'Staff Administrasi & Keuangan',
       description: 'Dapat mengelola rekap penggajian guru & data staff',
-      permissions: ['dashboard:read', 'guru:read', 'staff:read', 'penggajian:read', 'penggajian:export']
+      permissions: ['dashboard:read', 'guru:list', 'guru:read', 'staff:read', 'penggajian:read', 'penggajian:export']
     }
   ],
 

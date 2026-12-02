@@ -7,7 +7,7 @@ import {
   ShieldCheck, ChevronRight, ArrowLeft, Trash2, Globe, Key
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useAuth } from '@/hooks/useAuth';
+import { useLogoutMutation } from '@/hooks/queries/useAuthQueries';
 import { toast } from '@/stores/useToastStore';
 import { Card } from '@/components/atoms/Card';
 import { Button } from '@/components/atoms/Button';
@@ -20,7 +20,7 @@ import { ImageUpload } from '@/components/molecules/ImageUpload';
 export default function PengaturanPage() {
   const router = useRouter();
   const { user, activeRole, setAuthUser } = useAuthStore();
-  const { signOut } = useAuth();
+  const { mutateAsync: signOut } = useLogoutMutation();
 
   // Active form view mode: 'none' | 'profile' | 'password'
   const [activeForm, setActiveForm] = useState<'none' | 'profile' | 'password'>('none');
@@ -29,7 +29,7 @@ export default function PengaturanPage() {
 
   // Profile Form States
   const [fullName, setFullName] = useState(user?.full_name || 'Pengguna');
-  const [email, setEmail] = useState(user?.email || 'user@rbst.com');
+  const [email, setEmail] = useState(user?.email || 'user@sahabattumbuh.com');
   const [phone, setPhone] = useState('081122334455');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
 
@@ -373,8 +373,8 @@ export default function PengaturanPage() {
                   {isUploadingPhoto
                     ? 'Unggah Foto...'
                     : isSubmitting
-                    ? 'Menyimpan...'
-                    : 'Simpan Profil'}
+                      ? 'Menyimpan...'
+                      : 'Simpan Profil'}
                 </span>
               </Button>
             </div>

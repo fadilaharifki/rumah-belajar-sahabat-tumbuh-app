@@ -6,6 +6,7 @@ import {
   Calculator, Download, CheckCircle2, ChevronRight, Eye, ShieldCheck,
   MessageCircle, AlertTriangle, AlertCircle, BookOpenCheck, Clock, User
 } from 'lucide-react';
+import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useGuruQuery, useGuruDetailQuery, usePayrollQuery } from '@/hooks/queries/useGuruQueries';
 import { Card } from '@/components/atoms/Card';
@@ -20,6 +21,7 @@ import { format } from 'date-fns';
 export default function PenggajianPage() {
   const router = useRouter();
   const { user } = useAuthStore();
+  const { can } = useAbility();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const selectedMonth = format(selectedDate, 'yyyy-MM');
   const monthLabel = format(selectedDate, 'MMMM yyyy');
@@ -27,20 +29,15 @@ export default function PenggajianPage() {
   const isTeacher = user?.role === 'teacher';
 
   // TanStack Queries
-  const { data: allTeachers = [], isLoading: isLoadingGuru } = useGuruQuery();
+  const { data: allTeachers = [], isLoading: isLoadingGuru } = useGuruQuery(undefined, undefined, !isTeacher && can('list', 'guru'));
   const { data: payrollRows = [], isLoading: isLoadingPayroll, isError: payrollFailed } =
     usePayrollQuery(selectedMonth, user?.role === 'admin' || user?.role === 'staff');
 
-  // Find matching teacher profile if logged-in user is a teacher
-  const loggedInTeacher = useMemo(() => {
-    return allTeachers.find((t) => t.id === user?.teacher_id || t.email?.toLowerCase() === user?.email?.toLowerCase());
-  }, [allTeachers, user]);
-
-  // Fetch teacher's real-time personal detail from API
   const { data: teacherDetail, isLoading: isLoadingTeacherDetail, isError: teacherPayrollFailed } = useGuruDetailQuery(
-    isTeacher && loggedInTeacher?.id ? loggedInTeacher.id : '',
+    isTeacher ? user?.teacher_id ?? '' : '',
     selectedMonth
   );
+  const loggedInTeacher = teacherDetail?.teacher;
 
   const teacherPayroll = teacherDetail?.payroll;
   const teacherAttendance = teacherDetail?.honor_entries || [];

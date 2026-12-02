@@ -1,3 +1,4 @@
+import type { ApiResponse } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
@@ -72,13 +73,13 @@ export interface ApprovalCounts {
   total: number;
 }
 
-export interface ApprovalResponse {
-  success: boolean;
-  data: (ApprovalItem | GroupApprovalItem)[];
+type ApprovalMeta = {
   counts: ApprovalCounts;
-  superviseeCount?: number;
+  supervisees?: string[];
   message?: string;
-}
+};
+
+export type ApprovalResponse = { data: (ApprovalItem | GroupApprovalItem)[] } & ApprovalMeta;
 
 // Hook to query approval items scoped to current user's supervisees
 export function useApprovalListQuery(params?: {
@@ -98,11 +99,10 @@ export function useApprovalListQuery(params?: {
       if (params?.teacherId && params.teacherId !== 'all') sp.append('teacher_id', params.teacherId);
       if (params?.supervisorId && params.supervisorId !== 'all') sp.append('supervisor_id', params.supervisorId);
       const res = await fetch(`/api/approval?${sp.toString()}`);
-      const result = await res.json();
-      if (!res.ok) {
-        throw new Error(result.error || 'Gagal memuat data persetujuan evaluasi');
-      }
-      return result;
+      const result: ApiResponse<ApprovalResponse['data'], ApprovalMeta> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok || !result.meta) throw new Error('Gagal memuat data persetujuan evaluasi.');
+      return { data: result.data, ...result.meta };
     },
     enabled: Boolean(user?.id),
     staleTime: 1000 * 30, // 30 seconds
@@ -185,7 +185,7 @@ export function useExecuteApprovalMutation() {
         toast.warning('Laporan evaluasi ditolak permanen (Tidak Valid).');
       }
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memproses persetujuan laporan!');
     }
   });

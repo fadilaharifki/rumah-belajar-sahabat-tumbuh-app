@@ -1,9 +1,11 @@
+import type { ApiResponse, Pagination } from '@/lib/api-response';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/stores/useToastStore';
 
 export interface TeacherItem {
   id: string;
-  user_id?: string;
+  user_id?: string | null;
   name: string;
   email: string;
   phone: string;
@@ -11,17 +13,56 @@ export interface TeacherItem {
   photo_url?: string;
   avatar_url?: string;
   subjects: string[];
-  role_id: string;
+  role_id: string | null;
   supervisor_id?: string | null;
+  supervisor_name?: string | null;
   status: string;
 }
 
 export const GURU_QUERY_KEY = ['guru'];
 
+const guruOptionsKey = ['dropdown', 'guru'];
+const supervisorOptionsKey = ['dropdown', 'supervisor'];
+
+async function readGuruResponse<T, Meta extends Record<string, unknown> = Record<string, unknown>>(response: Response, fallback: string) {
+  const result: ApiResponse<T, Meta> = await response.json();
+  if (!result.success) throw new Error(result.error?.message || fallback);
+  if (!response.ok) throw new Error(fallback);
+  return result;
+}
+
+type GuruOption = { id: string; name: string; subjects?: string[]; status?: string };
+
+export function useGuruOptionsQuery(enabled: boolean) {
+  const { user } = useAuthStore();
+  return useQuery({
+    queryKey: [...guruOptionsKey, user?.id, user?.role_id],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: async () => {
+      const res = await fetch('/api/dropdown/guru');
+      return (await readGuruResponse<GuruOption[]>(res, 'Gagal mengambil pilihan guru.')).data;
+    },
+  });
+}
+
+export function useSupervisorOptionsQuery(enabled: boolean) {
+  const { user } = useAuthStore();
+  return useQuery({
+    queryKey: [...supervisorOptionsKey, user?.id, user?.role_id],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: async () => {
+      const res = await fetch('/api/dropdown/supervisor');
+      return (await readGuruResponse<{ id: string; name: string; category: string }[]>(res, 'Gagal mengambil pilihan supervisor.')).data;
+    },
+  });
+}
+
 // Hook for fetching all Teachers with BE sorting support
-export function useGuruQuery(sortBy?: string, sortOrder?: 'asc' | 'desc') {
+export function useGuruQuery(sortBy?: string, sortOrder?: 'asc' | 'desc', enabled = true) {
+  const { user } = useAuthStore();
   return useQuery<TeacherItem[]>({
-    queryKey: ['guru', sortBy || '', sortOrder || ''],
+    queryKey: ['guru', user?.id, user?.role_id, sortBy || '', sortOrder || ''],
+    enabled: enabled && Boolean(user?.id),
     queryFn: async () => {
       const params = new URLSearchParams();
       if (sortBy) params.append('sort_by', sortBy);
@@ -29,23 +70,63 @@ export function useGuruQuery(sortBy?: string, sortOrder?: 'asc' | 'desc') {
       const queryStr = params.toString() ? `?${params.toString()}` : '';
 
       const res = await fetch(`/api/guru${queryStr}`);
-      if (!res.ok) throw new Error('Gagal mengambil data guru');
-      const json = await res.json();
-      return json.data || [];
+      return (await readGuruResponse<TeacherItem[]>(res, 'Gagal mengambil data guru.')).data;
     },
     staleTime: 0,
     refetchOnMount: true
   });
 }
 
+export function useGuruListQuery({ page, pageSize, search, sortBy, sortOrder, enabled }: {
+  page: number;
+  pageSize: number;
+  search: string;
+  enabled: boolean;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}) {
+  const { user } = useAuthStore();
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (search) params.set('search', search);
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortOrder) params.set('sort_order', sortOrder);
+
+  return useQuery({
+    queryKey: [...GURU_QUERY_KEY, 'list', user?.id, user?.role_id, params.toString()],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: async () => {
+      const response = await fetch(`/api/guru?${params}`);
+      const result = await readGuruResponse<TeacherItem[], { pagination: Pagination }>(response, 'Gagal mengambil data guru.');
+      if (!result.meta?.pagination) throw new Error('Metadata daftar guru tidak tersedia.');
+      return { teachers: result.data, pagination: result.meta.pagination };
+    },
+  });
+}
+
+type GuruDetail = {
+  teacher: Pick<TeacherItem, 'id' | 'name' | 'email' | 'phone' | 'session_rate' | 'photo_url' | 'avatar_url' | 'subjects' | 'status'>;
+  attendance: { id: string; date: string; status: string }[];
+  schedules: { id: string; day_of_week: number }[];
+  students: { id: string; name: string }[];
+  honor_entries: { id: string; date: string; status: string; honor_amount?: number | null }[];
+  payroll: {
+    status: string;
+    total_sessions: number;
+    total_amount: number;
+    missing_rate_sessions: number;
+    rate_per_session: number;
+    paid_at: string | null;
+  } | null;
+};
+
 // Hook for fetching full detail of a specific teacher (Attendance, Murid Bimbingan, Payroll)
 export function useGuruDetailQuery(id: string, month: string) {
+  const { user } = useAuthStore();
   return useQuery({
-    queryKey: ['guru-detail', id, month],
+    queryKey: ['guru-detail', user?.id, user?.role_id, id, month],
     queryFn: async () => {
       const res = await fetch(`/api/guru/${id}/detail?month=${month}`);
-      if (!res.ok) throw new Error('Gagal mengambil detail guru');
-      return res.json();
+      return (await readGuruResponse<GuruDetail>(res, 'Gagal mengambil detail guru.')).data;
     },
     enabled: Boolean(id),
     staleTime: 0,
@@ -96,7 +177,7 @@ export function useUpdatePayrollMutation() {
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       toast.success(data?.message || 'Status Payroll berhasil diperbarui!');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memperbarui status payroll!');
     }
   });
@@ -121,18 +202,17 @@ export function useCreateGuruMutation() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newGuru)
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal membuat data guru baru');
-      }
-      return res.json();
+      return readGuruResponse<TeacherItem & { generated_password?: string; new_password?: string }>(res, 'Gagal membuat data guru baru.');
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GURU_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: guruOptionsKey });
+      queryClient.invalidateQueries({ queryKey: supervisorOptionsKey });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.success(data?.message || 'Data guru baru & akun pengguna berhasil dibuat!');
+      toast.success('Data guru baru & akun pengguna berhasil dibuat!');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal menambahkan data guru baru!');
     }
   });
@@ -163,25 +243,24 @@ export function useUpdateGuruMutation() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal memperbarui data guru');
-      }
-      return res.json();
+      return readGuruResponse<TeacherItem & { generated_password?: string; new_password?: string }>(res, 'Gagal memperbarui data guru.');
     },
-    onSuccess: (data, variables) => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: GURU_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: guruOptionsKey });
+      queryClient.invalidateQueries({ queryKey: supervisorOptionsKey });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
       if (variables.reset_password) {
-        toast.warning(data?.message || 'Password guru berhasil di-reset!');
+        toast.warning('Password guru berhasil di-reset!');
       } else if (variables.status) {
-        toast.info(data?.message || `Status akun guru diubah menjadi ${variables.status}`);
+        toast.info(`Status akun guru diubah menjadi ${variables.status}`);
       } else {
-        toast.success(data?.message || 'Data guru berhasil diperbarui!');
+        toast.success('Data guru berhasil diperbarui!');
       }
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memperbarui data guru!');
     }
   });
@@ -193,18 +272,17 @@ export function useDeleteGuruMutation() {
   return useMutation({
     mutationFn: async (id: string) => {
       const res = await fetch(`/api/guru/${id}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal menghapus data guru');
-      }
-      return res.json();
+      return readGuruResponse<TeacherItem & { generated_password?: string; new_password?: string }>(res, 'Gagal menghapus data guru.');
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GURU_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: guruOptionsKey });
+      queryClient.invalidateQueries({ queryKey: supervisorOptionsKey });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.error(data?.message || 'Data guru & akun pengguna berhasil dihapus.');
+      toast.success('Data guru & akun pengguna berhasil dihapus.');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal menghapus data guru!');
     }
   });
@@ -220,18 +298,17 @@ export function useBulkDeleteGuruMutation() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Gagal menghapus data guru terpilih.');
-      }
-      return data;
+      return readGuruResponse<{ ids: string[] }>(res, 'Gagal menghapus data guru terpilih.');
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GURU_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: guruOptionsKey });
+      queryClient.invalidateQueries({ queryKey: supervisorOptionsKey });
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.error(data?.message || 'Data guru terpilih berhasil dihapus.');
+      toast.success('Data guru terpilih berhasil dihapus.');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal menghapus data guru terpilih!');
     }
   });

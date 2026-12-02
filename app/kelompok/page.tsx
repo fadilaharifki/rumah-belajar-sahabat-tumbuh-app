@@ -11,7 +11,7 @@ import { Modal } from '@/components/atoms/Modal';
 import { Select } from '@/components/atoms/Select';
 import { Skeleton } from '@/components/atoms/Skeleton';
 import { GroupSchedules, type LearningGroup } from '@/components/organisms/GroupSchedules';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -24,7 +24,7 @@ export default function KelompokPage() {
   const canCreate = can('create', 'kelompok');
   const canManage = can('update', 'kelompok');
   const canArchive = can('soft_delete', 'kelompok');
-  const { data: teachers = [] } = useGuruQuery();
+  const { data: teachers = [] } = useGuruOptionsQuery(canCreate);
   const { data: students = [] } = useSiswaQuery();
   const [formOpen, setFormOpen] = useState(false);
   const [teacherId, setTeacherId] = useState('');

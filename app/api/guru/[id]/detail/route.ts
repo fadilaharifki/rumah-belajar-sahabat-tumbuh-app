@@ -1,6 +1,20 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
-import { getSessionClient } from '@/lib/serverAuth';
+import { sql } from 'drizzle-orm';
+import { apiError, apiSuccess } from '@/lib/api-response';
+import { getDatabase } from '@/lib/database';
+import { defaultSubjects, runGuruRequest, uuidPattern } from '../../shared';
+
+type Teacher = { id: string; name: string; email: string; phone: string; session_rate: number;
+  photo_url?: string; subjects?: string[]; status?: string; users?: { status?: string; avatar_url?: string } };
+type Student = { id: string; name: string; grade: string; avatar_url?: string; notes?: string;
+  parents?: { name: string; phone: string }; is_deleted?: boolean; deleted_at?: string | null; status?: string };
+type Attendance = { id: string; date: string; check_in: string; check_out?: string;
+  duration_minutes?: number; status?: string; approval_notes?: string; honor_amount?: number;
+  group_meeting_id?: string; students?: { name: string } };
+type Schedule = { id: string; teacher_id: string; student_id: string; day_of_week: number;
+  start_time?: string; end_time?: string; room?: string; status?: string; students?: Student };
+
+const studentRecord = sql`case when s.id is not null then to_jsonb(s) ||
+  jsonb_build_object('parents', jsonb_build_object('name', p.name, 'phone', p.phone)) end`;
 
 interface GroupMeetingHonor {
   id: string;
@@ -12,73 +26,65 @@ interface GroupMeetingHonor {
   students: { attendance_id: string | null }[];
 }
 
-const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
-);
-
 // GET /api/guru/[id]/detail?month=YYYY-MM - Fetch teacher attendance, schedules, assigned students, & payroll details
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  try {
+  return runGuruRequest('GET /api/guru/[id]/detail', async ({ client, profile, can }) => {
+    const canReadAll = await can('guru:read');
+    if (!canReadAll && !(await can('guru:read_own'))) {
+      return apiError('FORBIDDEN', 'Anda tidak memiliki izin untuk melihat detail guru.');
+    }
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const month = searchParams.get('month') || new Date().toISOString().slice(0, 7);
-
-    if (!isSupabaseConfigured) {
-      return NextResponse.json({
-        attendance: [],
-        schedules: [],
-        students: [],
-        payroll: null,
-        source: 'mock'
-      });
+    if (!uuidPattern.test(id) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.startsWith('0000')) {
+      return apiError('VALIDATION_ERROR', 'ID guru atau periode tidak valid.');
     }
 
-    // 1. Fetch teacher details to confirm rate
-    let teacher: any = null;
-    const tRes1 = await supabase
-      .from('teachers')
-      .select('*, users!user_id(status, avatar_url)')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (!tRes1.error && tRes1.data) {
-      teacher = tRes1.data;
-    } else {
-      const tRes2 = await supabase
-        .from('teachers')
-        .select('*, users(status, avatar_url)')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (!tRes2.error && tRes2.data) {
-        teacher = tRes2.data;
-      } else {
-        const tRes3 = await supabase
-          .from('teachers')
-          .select('*')
-          .eq('id', id)
-          .maybeSingle();
-
-        teacher = tRes3.data;
-      }
+    const db = getDatabase();
+    const [teacherRow] = await db.execute<{ record: Teacher }>(sql`
+      select to_jsonb(t) || jsonb_build_object('users', jsonb_build_object('status', u.status, 'avatar_url', u.avatar_url)) as record
+      from public.teachers t left join public.users u on u.id = t.user_id where t.id = ${id} ${canReadAll ? sql.empty() : sql`and t.user_id = ${profile.id}`}
+    `);
+    if (!teacherRow) {
+      return canReadAll
+        ? apiError('NOT_FOUND', 'Guru tidak ditemukan.')
+        : apiError('FORBIDDEN', 'Anda hanya dapat membuka profil guru sendiri.');
     }
+    const teacher = teacherRow.record;
 
-    if (!teacher) {
-      return NextResponse.json({ error: 'Guru tidak ditemukan' }, { status: 404 });
-    }
+    const [attendanceRows, scheduleRows, payrollRows, groupResult] = await Promise.all([
+      db.execute<{ record: Attendance }>(sql`
+        select to_jsonb(a) || jsonb_build_object('students', jsonb_build_object('name', s.name)) as record
+        from public.attendance_records a left join public.students s on s.id = a.student_id
+        where a.teacher_id = ${id} order by a.date desc
+      `),
+      db.execute<{ record: Schedule }>(sql`
+        select to_jsonb(sch) || jsonb_build_object('students', ${studentRecord}) as record
+        from public.schedules sch
+        left join public.students s on s.id = sch.student_id
+        left join public.parents p on p.id = s.parent_id
+        where sch.category = 'private' and sch.teacher_id = ${id}
+        order by sch.start_time
+      `),
+      db.execute<{ record: Record<string, unknown> }>(sql`
+        select jsonb_build_object(
+          'period_month', period_month, 'total_sessions', total_sessions,
+          'rate_per_session', rate_per_session, 'total_amount', total_amount,
+          'status', status, 'missing_rate_sessions', missing_rate_sessions, 'paid_at', paid_at
+        ) as record
+        from public.payrolls where teacher_id = ${id} and period_month = ${month}
+      `),
+      client.rpc('list_group_meetings', { target_month: `${month}-01`, target_teacher: id }),
+    ]);
+    if (groupResult.error) throw groupResult.error;
+    const attendanceData = attendanceRows.map(({ record }) => record);
+    const schedulesData = scheduleRows.map(({ record }) => record);
+    const payrollData = payrollRows[0]?.record ?? null;
 
-    // 2. Fetch Attendance Records for this teacher using SQL join
-    const { data: attendanceData } = await supabase
-      .from('attendance_records')
-      .select('*, students(name)')
-      .eq('teacher_id', id)
-      .order('date', { ascending: false });
-
-    const attendanceList = (attendanceData || []).map((att: any) => ({
+    const attendanceList = attendanceData.map((att) => ({
       id: att.id,
       date: att.date,
       student_name: att.students?.name || 'Siswa Bimbingan',
@@ -92,20 +98,11 @@ export async function GET(
     }));
 
     // Filter attendance by requested month
-    const monthAttendance = attendanceList.filter((att: any) =>
+    const monthAttendance = attendanceList.filter((att) =>
       att.date.startsWith(month)
     );
 
-    // 3. Fetch Schedules for this teacher via SQL join
-    const { data: schedulesData, error: schedulesError } = await supabase
-      .from('schedules')
-      .select('*, students!fk_schedules_student(*, parents(name, phone, email))')
-      .eq('category', 'private')
-      .eq('teacher_id', id)
-      .order('start_time');
-    if (schedulesError) throw schedulesError;
-
-    const activeSchedulesData = (schedulesData || []).filter((sch: any) => {
+    const activeSchedulesData = schedulesData.filter((sch) => {
       if (sch.students) {
         if (sch.students.is_deleted || sch.students.deleted_at) return false;
         if (sch.students.status === 'Nonaktif') return false;
@@ -113,7 +110,7 @@ export async function GET(
       return true;
     });
 
-    const formattedSchedules = activeSchedulesData.map((sch: any) => ({
+    const formattedSchedules = activeSchedulesData.map((sch) => ({
       id: sch.id,
       teacher_id: sch.teacher_id,
       teacher_name: teacher.name,
@@ -129,7 +126,7 @@ export async function GET(
       status: sch.status || 'Aktif'
     }));
 
-    let assignedStudents = activeSchedulesData.map((sch: any) => ({
+    let assignedStudents = activeSchedulesData.map((sch) => ({
       id: sch.students?.id || sch.id,
       name: sch.students?.name || 'Siswa Bimbingan',
       grade: sch.students?.grade || 'SD',
@@ -140,16 +137,15 @@ export async function GET(
     }));
 
     // Fallback: If no schedules assigned yet, fetch active students to display options
-    if (assignedStudents.length === 0) {
-      const { data: allStudents } = await supabase
-        .from('students')
-        .select('*, parents(name, phone, email)')
-        .is('deleted_at', null)
-        .eq('is_deleted', false)
-        .eq('status', 'Aktif')
-        .limit(10);
+    if (canReadAll && assignedStudents.length === 0) {
+      const allStudents = await db.execute<{ record: Student }>(sql`
+        select ${studentRecord} as record
+        from public.students s left join public.parents p on p.id = s.parent_id
+        where s.deleted_at is null and not s.is_deleted and s.status = 'Aktif'
+        order by s.name, s.id limit 10
+      `);
 
-      assignedStudents = (allStudents || []).map((std: any) => ({
+      assignedStudents = allStudents.map(({ record: std }) => ({
         id: std.id,
         name: std.name,
         grade: std.grade,
@@ -160,20 +156,7 @@ export async function GET(
       }));
     }
 
-    const { data: payrollData, error: payrollError } = await supabase
-      .from('payrolls')
-      .select('period_month, total_sessions, rate_per_session, total_amount, status, missing_rate_sessions, paid_at')
-      .eq('teacher_id', id)
-      .eq('period_month', month)
-      .maybeSingle();
-
-    if (payrollError) throw payrollError;
-
-    const session = await getSessionClient();
-    const groupResult = session ? await session.rpc('list_group_meetings', {
-      target_month: `${month}-01`, target_teacher: id
-    }) : null;
-    const groupMeetings: GroupMeetingHonor[] = groupResult?.data ?? [];
+    const groupMeetings: GroupMeetingHonor[] = groupResult.data ?? [];
     const honorEntries = [
       ...monthAttendance.filter((att) => !att.group_meeting_id).map((att) => ({ ...att, kind: 'private' })),
       ...groupMeetings.filter((meeting) => meeting.honor_amount !== null &&
@@ -188,7 +171,7 @@ export async function GET(
       }))
     ].sort((a, b) => b.date.localeCompare(a.date));
 
-    return NextResponse.json({
+    return apiSuccess({
       teacher: {
         id: teacher.id,
         name: teacher.name,
@@ -197,7 +180,7 @@ export async function GET(
         session_rate: teacher.session_rate,
         photo_url: teacher.photo_url || teacher.users?.avatar_url || '',
         avatar_url: teacher.photo_url || teacher.users?.avatar_url || '',
-        subjects: teacher.subjects || ['Umum', 'Pendampingan'],
+        subjects: teacher.subjects || defaultSubjects,
         status: teacher.users?.status || teacher.status || 'Aktif'
       },
       attendance: monthAttendance,
@@ -206,9 +189,6 @@ export async function GET(
       all_attendance: attendanceList,
       students: assignedStudents,
       payroll: payrollData,
-      source: 'supabase'
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
-  }
+  });
 }

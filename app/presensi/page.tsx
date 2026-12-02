@@ -19,7 +19,7 @@ import {
   type GroupMeeting,
   type PresensiItem
 } from '@/hooks/queries/usePresensiQueries';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useJadwalQuery } from '@/hooks/queries/useJadwalQueries';
 import { toast } from '@/stores/useToastStore';
@@ -120,19 +120,14 @@ export default function PresensiPage() {
     isFetchingNextPage
   } = useInfinitePresensiQuery(undefined, 6);
 
-  const { data: teachers = [] } = useGuruQuery();
+  const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'presensi'));
   const { data: students = [] } = useSiswaQuery();
   const { data: allSchedules = [] } = useJadwalQuery();
 
   // Resolved teacher record for current logged-in user
   const loggedInTeacher = useMemo(() => {
     if (!user) return null;
-    return teachers.find(
-      (t) =>
-        t.id === user.teacher_id ||
-        t.user_id === user.id ||
-        (user.email && t.email?.toLowerCase() === user.email.toLowerCase())
-    ) || null;
+    return teachers.find((teacher) => teacher.id === user.teacher_id) || null;
   }, [teachers, user]);
 
   // Form State for 1-Click Check-In
@@ -199,8 +194,7 @@ export default function PresensiPage() {
   const teacherOptions = useMemo(() => {
     return teachers.map((t) => ({
       value: t.id,
-      label: t.name,
-      subLabel: t.email
+      label: t.name
     }));
   }, [teachers]);
 

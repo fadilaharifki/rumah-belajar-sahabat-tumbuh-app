@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useSiswaDetailQuery } from '@/hooks/queries/useSiswaQueries';
 import { useSubmitSessionLogMutation } from '@/hooks/queries/usePresensiQueries';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Card } from '@/components/atoms/Card';
@@ -43,7 +43,7 @@ export default function DetailSiswaPage() {
 
   // TanStack Queries
   const { data: detailData, isLoading } = useSiswaDetailQuery(studentId);
-  const { data: teachers = [] } = useGuruQuery();
+  const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'siswa'));
   const submitSessionLogMutation = useSubmitSessionLogMutation();
 
   const [activeTab, setActiveTab] = useState<'progress' | 'presensi' | 'jadwal' | 'tarif'>('progress');

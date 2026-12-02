@@ -24,9 +24,10 @@ export const useAuth = () => {
         const res = await fetch(`/api/auth/me?email=${encodeURIComponent(currentEmail)}`);
 
         // Automatic Redirect to Login on 401 Unauthorized Session Expired
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           if (pathname !== '/login' && isMounted) {
-            router.push('/login');
+            setAuthUser(null);
+            router.replace('/login');
           }
           return;
         }

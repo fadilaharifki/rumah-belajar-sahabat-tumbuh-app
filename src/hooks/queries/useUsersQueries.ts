@@ -30,8 +30,9 @@ export interface UpdateUserPayload {
 }
 
 // Custom Hook for Fetching User Accounts with optional BE filters & sorting
-export const useUsersQuery = (category?: string, roleId?: string, sortBy?: string, sortOrder?: 'asc' | 'desc') => {
+export const useUsersQuery = (category?: string, roleId?: string, sortBy?: string, sortOrder?: 'asc' | 'desc', enabled = true) => {
   return useQuery<UserAccountItem[]>({
+    enabled,
     queryKey: ['users', category || 'all', roleId || 'all', sortBy || '', sortOrder || ''],
     queryFn: async () => {
       const params = new URLSearchParams();

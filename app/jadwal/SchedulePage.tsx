@@ -13,7 +13,7 @@ import {
   useDeleteJadwalMutation,
   ScheduleItem
 } from '@/hooks/queries/useJadwalQueries';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
@@ -60,7 +60,7 @@ export default function SchedulePage() {
   const canDeletePrivate = can('delete', 'jadwal');
   // TanStack Queries
   const { data: schedules = [], isLoading: isJadwalLoading } = useJadwalQuery();
-  const { data: teachers = [], isLoading: isGuruLoading } = useGuruQuery();
+  const { data: teachers = [], isLoading: isGuruLoading } = useGuruOptionsQuery(can('read', 'jadwal'));
   const { data: students = [], isLoading: isSiswaLoading } = useSiswaQuery();
   const { data: groupSchedules, error: groupSchedulesError } = useQuery<GroupSchedule[]>({
     queryKey: ['weekly-group-schedules', user?.id],
@@ -81,13 +81,7 @@ export default function SchedulePage() {
   // Resolve current logged-in teacher by teacher_id, email, user_id, or name
   const currentTeacher = useMemo(() => {
     if (!user) return null;
-    return teachers.find(
-      (t) =>
-        (user.teacher_id && t.id === user.teacher_id) ||
-        (user.email && t.email?.toLowerCase().trim() === user.email.toLowerCase().trim()) ||
-        (user.id && t.user_id === user.id) ||
-        (user.full_name && t.name?.toLowerCase().trim() === user.full_name.toLowerCase().trim())
-    );
+    return teachers.find((teacher) => teacher.id === user.teacher_id);
   }, [teachers, user]);
 
   const currentTeacherId = user?.teacher_id || currentTeacher?.id;

@@ -104,7 +104,7 @@ export default function DataWaliPage() {
     });
 
     const generatedPassword = res?.data?.generated_password || res?.generated_password || 'Wli' + Math.random().toString(36).slice(-6) + '!';
-    const finalEmail = res?.data?.email || pEmail || `wali.${Math.random().toString(36).slice(-4)}@rbst.com`;
+    const finalEmail = res?.data?.email || pEmail || `wali.${Math.random().toString(36).slice(-4)}@sahabattumbuh.com`;
 
     setCreatedAccountInfo({
       name: pName,
@@ -333,8 +333,8 @@ export default function DataWaliPage() {
     );
     return cols;
   },
-  [deleteWaliMutation, can, isBulkMode, selectedIds, waliList]
-);
+    [deleteWaliMutation, can, isBulkMode, selectedIds, waliList]
+  );
 
   const table = useReactTable({
     data: waliList,
@@ -398,11 +398,10 @@ export default function DataWaliPage() {
                       setIsBulkMode(true);
                     }
                   }}
-                  className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${
-                    isBulkMode
+                  className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${isBulkMode
                       ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <CheckSquare className="w-3.5 h-3.5 mr-1" />
                   {isBulkMode ? 'Tutup Mode Massal' : 'Pilih Massal'}
@@ -683,9 +682,8 @@ export default function DataWaliPage() {
                           toggleSelectOne(row.original.id);
                         }
                       }}
-                      className={`hover:bg-emerald-50/20 transition ${
-                        isBulkMode ? 'cursor-pointer' : ''
-                      } ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''}`}
+                      className={`hover:bg-emerald-50/20 transition ${isBulkMode ? 'cursor-pointer' : ''
+                        } ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''}`}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <td key={cell.id} className="px-3.5 py-2.5 align-middle">

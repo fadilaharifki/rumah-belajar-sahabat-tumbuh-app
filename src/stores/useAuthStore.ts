@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Teacher } from '@/hooks/useMasterData';
-import { ALL_CRUD_PERMISSIONS } from './useRoleStore';
 
 export interface UserProfile {
   id: string;
@@ -41,18 +40,19 @@ export const useAuthStore = create<AuthState>()(
         if (!user || user.id === 'guest') {
           set({ user: null, activeRole: null, activeTeacher: null, userPermissions: [] });
         } else {
-          set({
+          set((current) => ({
             user,
             activeRole: user.role,
-            userPermissions: ALL_CRUD_PERMISSIONS.map((p) => p.key)
-          });
+            userPermissions: current.user?.id === user.id && current.user?.role_id === user.role_id
+              ? current.userPermissions : [],
+          }));
         }
       },
       setUserPermissions: (permissions) => set({ userPermissions: permissions }),
       logout: () => set({ user: null, activeRole: null, activeTeacher: null, userPermissions: [] })
     }),
     {
-      name: 'sahabat_tumbuh_auth_session', // unique key in browser localStorage
+      name: 'sahabat_tumbuh_auth_session',
       storage: createJSONStorage(() => localStorage)
     }
   )

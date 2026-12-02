@@ -319,8 +319,8 @@ export default function DataStaffPage() {
     );
     return cols;
   },
-  [roles, deleteStaffMutation, can, isBulkMode, selectedIds, staffList]
-);
+    [roles, deleteStaffMutation, can, isBulkMode, selectedIds, staffList]
+  );
 
   const table = useReactTable({
     data: staffList,
@@ -384,11 +384,10 @@ export default function DataStaffPage() {
                       setIsBulkMode(true);
                     }
                   }}
-                  className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${
-                    isBulkMode
+                  className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${isBulkMode
                       ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <CheckSquare className="w-3.5 h-3.5 mr-1" />
                   {isBulkMode ? 'Tutup Mode Massal' : 'Pilih Massal'}
@@ -563,7 +562,7 @@ export default function DataStaffPage() {
 
               <div>
                 <Label required>Email Akun</Label>
-                <Input required type="email" value={mEmail} onChange={(e) => setMEmail(e.target.value)} placeholder="keuangan@rbst.com" />
+                <Input required type="email" value={mEmail} onChange={(e) => setMEmail(e.target.value)} placeholder="keuangan@sahabattumbuh.com" />
               </div>
             </div>
 
@@ -650,40 +649,39 @@ export default function DataStaffPage() {
                 ))}
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                  {table.getRowModel().rows.length > 0 ? (
-                    table.getRowModel().rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        onClick={() => {
-                          if (isBulkMode) {
-                            toggleSelectOne(row.original.id);
-                          }
-                        }}
-                        className={`hover:bg-amber-50/20 transition group ${
-                          isBulkMode ? 'cursor-pointer' : ''
+                {table.getRowModel().rows.length > 0 ? (
+                  table.getRowModel().rows.map((row) => (
+                    <tr
+                      key={row.id}
+                      onClick={() => {
+                        if (isBulkMode) {
+                          toggleSelectOne(row.original.id);
+                        }
+                      }}
+                      className={`hover:bg-amber-50/20 transition group ${isBulkMode ? 'cursor-pointer' : ''
                         } ${selectedIds.includes(row.original.id) ? 'bg-amber-50/60' : ''}`}
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-3.5 py-2.5 align-middle">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={columns.length} className="text-center py-12 text-slate-400">
-                        Tidak ada data staff yang cocok.
-                      </td>
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-3.5 py-2.5 align-middle">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
                     </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={columns.length} className="text-center py-12 text-slate-400">
+                      Tidak ada data staff yang cocok.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
 
-            <TablePagination table={table} />
-          </Card>
-        )}
+          <TablePagination table={table} />
+        </Card>
+      )}
 
       {/* BULK DELETE MODAL */}
       <Modal

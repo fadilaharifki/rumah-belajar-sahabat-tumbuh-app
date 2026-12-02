@@ -1,31 +1,29 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
+  PaginationState,
   SortingState
 } from '@tanstack/react-table';
-import { UserCheck, Plus, Search, Phone, Mail, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, Eye, Key, Copy, Check, MessageCircle, AlertTriangle, UserPlus, CheckSquare } from 'lucide-react';
+import { UserCheck, Plus, Mail, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, Eye, Key, Copy, Check, MessageCircle, AlertTriangle, UserPlus, CheckSquare } from 'lucide-react';
 import {
-  useGuruQuery,
+  useGuruListQuery,
+  useSupervisorOptionsQuery,
   useCreateGuruMutation,
   useUpdateGuruMutation,
   useDeleteGuruMutation,
   useBulkDeleteGuruMutation,
   TeacherItem
 } from '@/hooks/queries/useGuruQueries';
-import { useUsersQuery } from '@/hooks/queries/useUsersQueries';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
-import { NativeSelect } from '@/components/atoms/NativeSelect';
+import { Select, type SelectOption } from '@/components/atoms/Select';
 import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
@@ -33,49 +31,106 @@ import { Badge } from '@/components/atoms/Badge';
 import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 import { formatWaUrl } from '@/utils/formatters';
+
+const defaultSupervisor = { value: '', label: 'Pemilik Utama' };
+
+function SupervisorField({
+  id,
+  value,
+  options,
+  onChange,
+  disabled,
+  loading,
+  feedback,
+}: {
+  id: string;
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  disabled: boolean;
+  loading: boolean;
+  feedback: React.ReactNode;
+}) {
+  const labelId = `${id}-label`;
+  return (
+    <div className="min-w-0 sm:col-span-2">
+      <Label id={labelId}>Supervisor Evaluasi</Label>
+      <Select
+        aria-labelledby={labelId}
+        options={[defaultSupervisor, ...options]}
+        value={value}
+        onChange={onChange}
+        placeholder={loading ? 'Memuat pilihan supervisor…' : defaultSupervisor.label}
+        disabled={disabled || loading}
+        isClearable={false}
+        isSearchable
+      />
+      {feedback}
+      <p className="mt-1.5 text-[11px] text-slate-500">Supervisor meninjau laporan evaluasi guru.</p>
+    </div>
+  );
+}
+
+function editSupervisorOptionsFor(teacher: TeacherItem | null, options: SelectOption[]) {
+  const supervisorId = teacher?.supervisor_id;
+  return supervisorId && !options.some(({ value }) => value === supervisorId)
+    ? [...options, { value: supervisorId, label: teacher?.supervisor_name || 'Supervisor saat ini' }]
+    : options;
+}
+
+const emptyTeachers: TeacherItem[] = [];
 
 export default function DataGuruPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { can } = useAbility();
 
+  const [globalFilter, setGlobalFilter] = useState('');
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [sorting, setSorting] = useState<SortingState>([]);
   const activeSortBy = sorting[0]?.id;
   const activeSortOrder = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
 
-  // Role-Based Auto Redirect for Teacher to their own profile page
+  const canListGuru = can('list', 'guru');
+  const ownTeacherId = can('read_own', 'guru') ? user?.teacher_id : undefined;
+
   useEffect(() => {
-    if (user?.role === 'teacher' && user?.teacher_id) {
-      router.push(`/data-guru/${user.teacher_id}`);
-    }
-  }, [user, router]);
+    if (!canListGuru && ownTeacherId) router.replace(`/data-guru/${ownTeacherId}`);
+  }, [canListGuru, ownTeacherId, router]);
 
   // TanStack Query Hooks for Guru with BE sorting
-  const { data: teachers = [], isLoading } = useGuruQuery(activeSortBy, activeSortOrder);
-  const { data: userAccounts = [] } = useUsersQuery();
+  const { data: guruList, isLoading, error: guruError, refetch: refetchGuru } = useGuruListQuery({
+    page: pagination.pageIndex + 1,
+    pageSize: pagination.pageSize,
+    search: globalFilter,
+    enabled: canListGuru,
+    sortBy: activeSortBy,
+    sortOrder: activeSortOrder,
+  });
+  const teachers = guruList?.teachers ?? emptyTeachers;
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, []);
   const createGuruMutation = useCreateGuruMutation();
   const updateGuruMutation = useUpdateGuruMutation();
   const deleteGuruMutation = useDeleteGuruMutation();
   const bulkDeleteGuruMutation = useBulkDeleteGuruMutation();
 
-  const supervisorList = useMemo(() => {
-    return userAccounts.filter((u) => u.category === 'Pemilik' || u.category === 'Staff' || u.category === 'Guru');
-  }, [userAccounts]);
-
   const [isBulkMode, setIsBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
 
-  const toggleSelectAll = (allList: TeacherItem[]) => {
-    if (selectedIds.length === allList.length && allList.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(allList.map((t) => t.id));
-    }
+  const toggleSelectAll = (pageTeachers: TeacherItem[]) => {
+    const pageIds = pageTeachers.map(({ id }) => id);
+    setSelectedIds((current) => pageIds.every((id) => current.includes(id))
+      ? current.filter((id) => !pageIds.includes(id))
+      : [...new Set([...current, ...pageIds])]);
   };
 
   const toggleSelectOne = (id: string) => {
@@ -84,9 +139,31 @@ export default function DataGuruPage() {
     );
   };
 
-  const [globalFilter, setGlobalFilter] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingGuru, setEditingGuru] = useState<TeacherItem | null>(null);
+  const {
+    data: supervisorList = [],
+    isLoading: supervisorsLoading,
+    error: supervisorsError,
+    refetch: refetchSupervisors,
+  } = useSupervisorOptionsQuery(
+    canListGuru && ((isFormOpen && can('create', 'guru')) || (Boolean(editingGuru) && can('update', 'guru')))
+  );
+  const supervisorOptions = supervisorList.map(({ id, name, category }) => ({
+    value: id,
+    label: name,
+    subLabel: category === 'Staff' ? 'Staf' : category,
+  }));
+  const editSupervisorOptions = editSupervisorOptionsFor(editingGuru, supervisorOptions);
+  const supervisorLoadError = supervisorsError && (
+    <p role="alert" className="mt-1 text-xs text-rose-700">
+      {supervisorsError.message}{' '}
+      <button type="button" className="underline" onClick={() => void refetchSupervisors()}>
+        Coba lagi
+      </button>
+    </p>
+  );
+
 
   // Photo Upload Loading State for Form Disabling
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -123,7 +200,7 @@ export default function DataGuruPage() {
       .split(/\s+/)
       .slice(0, 2)
       .join('.');
-    return clean ? `${clean}@rbst.com` : '';
+    return clean ? `${clean}@sahabattumbuh.com` : '';
   };
 
   const handleNameChange = (val: string) => {
@@ -140,7 +217,7 @@ export default function DataGuruPage() {
       ? tSubjects.split(',').map((s) => s.trim()).filter(Boolean)
       : ['Umum', 'Pendampingan'];
 
-    const res: any = await createGuruMutation.mutateAsync({
+    const res = await createGuruMutation.mutateAsync({
       name: tName,
       email: tEmail,
       phone: tPhone,
@@ -149,11 +226,12 @@ export default function DataGuruPage() {
       supervisor_id: tSupervisorId || null
     });
 
-    const generatedPassword = res?.data?.generated_password || res?.generated_password || 'Gru' + Math.random().toString(36).slice(-6) + '!';
+    const generatedPassword = res.data.generated_password;
+    if (!generatedPassword) return;
 
     setCreatedAccountInfo({
       name: tName,
-      email: tEmail,
+      email: res.data.email,
       pass: generatedPassword,
       title: 'Akun Supabase Guru Berhasil Dibuat!'
     });
@@ -172,12 +250,13 @@ export default function DataGuruPage() {
     const guru = resetTargetGuru;
     setResetTargetGuru(null);
 
-    const res: any = await updateGuruMutation.mutateAsync({
+    const res = await updateGuruMutation.mutateAsync({
       id: guru.id,
       reset_password: true
     });
 
-    const newPass = res?.new_password || res?.data?.new_password || 'Gru' + Math.random().toString(36).slice(-6) + '!';
+    const newPass = res.data.new_password;
+    if (!newPass) return;
     setCreatedAccountInfo({
       name: guru.name,
       email: guru.email,
@@ -191,6 +270,10 @@ export default function DataGuruPage() {
     const id = deleteTargetGuru.id;
     setDeleteTargetGuru(null);
     await deleteGuruMutation.mutateAsync(id);
+    setSelectedIds((current) => current.filter((selectedId) => selectedId !== id));
+    if (teachers.length === 1) {
+      setPagination((current) => ({ ...current, pageIndex: Math.max(0, current.pageIndex - 1) }));
+    }
   };
 
   const handleCopyPassword = () => {
@@ -239,8 +322,8 @@ export default function DataGuruPage() {
         id: 'select',
         header: () => (
           <Checkbox
-            aria-label="Pilih semua baris"
-            checked={teachers.length > 0 && selectedIds.length === teachers.length}
+            aria-label="Pilih semua guru di halaman ini"
+            checked={teachers.length > 0 && teachers.every(({ id }) => selectedIds.includes(id))}
             onChange={() => toggleSelectAll(teachers)}
           />
         ),
@@ -349,12 +432,11 @@ export default function DataGuruPage() {
         id: 'supervisor',
         header: 'Supervisor Pembimbing',
         cell: ({ row }) => {
-          const supId = row.original.supervisor_id;
-          const sup = userAccounts.find((u) => u.id === supId);
+          const supervisorName = row.original.supervisor_name;
           return (
             <div className="flex items-center gap-1.5">
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${sup ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600'}`}>
-                {sup ? sup.full_name : 'Pemilik Langsung'}
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${supervisorName ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600'}`}>
+                {supervisorName || 'Pemilik Langsung'}
               </span>
             </div>
           );
@@ -428,22 +510,20 @@ export default function DataGuruPage() {
   const table = useReactTable({
     data: teachers,
     columns,
-    state: {
-      globalFilter,
-      sorting
+    state: { sorting, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: guruList?.pagination.total ?? 0,
+    onPaginationChange: setPagination,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
+
+  if (!canListGuru) return <SkeletonTable rows={4} />;
 
   return (
     <div className="space-y-3.5">
@@ -465,12 +545,7 @@ export default function DataGuruPage() {
 
         <div className="flex flex-col md:flex-row items-center gap-2 ml-auto w-full sm:w-auto">
           <div className="w-full sm:w-64">
-            <Input
-              icon={Search}
-              placeholder="Cari nama guru, email, subjek..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-            />
+            <SearchInput placeholder="Cari nama guru, email, subjek..." onSearch={handleSearch} />
           </div>
 
           {can('create', 'guru') && (
@@ -488,8 +563,8 @@ export default function DataGuruPage() {
                     }
                   }}
                   className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${isBulkMode
-                      ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }`}
                 >
                   <CheckSquare className="w-3.5 h-3.5 mr-1" />
@@ -657,46 +732,37 @@ export default function DataGuruPage() {
           </div>
 
           <form onSubmit={handleTeacherSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-2">
               <div>
-                <Label required>Nama Lengkap & Gelar</Label>
-                <Input required value={tName} onChange={(e) => handleNameChange(e.target.value)} placeholder="Siti Nurhaliza, S.Pd." disabled={isUploadingPhoto} />
+                <Label htmlFor="new-teacher-name" required>Nama Lengkap & Gelar</Label>
+                <Input id="new-teacher-name" required value={tName} onChange={(e) => handleNameChange(e.target.value)} placeholder="Siti Nurhaliza, S.Pd." disabled={isUploadingPhoto} />
               </div>
 
               <div>
-                <Label required>Email Akun Guru</Label>
-                <Input required type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} placeholder="guru@rbst.com" disabled={isUploadingPhoto} />
+                <Label htmlFor="new-teacher-email" required>Email Akun Guru</Label>
+                <Input id="new-teacher-email" required type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} placeholder="guru@sahabattumbuh.com" disabled={isUploadingPhoto} />
               </div>
 
               <div>
-                <Label required>No. WhatsApp / HP</Label>
-                <Input required type="number" value={tPhone} onChange={(e) => setTPhone(e.target.value)} placeholder="081234567890" disabled={isUploadingPhoto} />
+                <Label htmlFor="new-teacher-phone" required>No. WhatsApp / HP</Label>
+                <Input id="new-teacher-phone" required type="tel" inputMode="numeric" value={tPhone} onChange={(e) => setTPhone(e.target.value.replace(/\D/g, ''))} placeholder="081234567890" disabled={isUploadingPhoto} />
               </div>
 
-            </div>
+              <div>
+                <Label htmlFor="new-teacher-subjects">Subjek Mengajar</Label>
+                <Input id="new-teacher-subjects" value={tSubjects} onChange={(e) => setTSubjects(e.target.value)} placeholder="Matematika, IPA" disabled={isUploadingPhoto} />
+                <p className="mt-1.5 text-[11px] text-slate-500">Pisahkan subjek dengan koma.</p>
+              </div>
 
-            <div>
-              <Label>Bidang / Subjek Mengajar (Pisahkan Komma)</Label>
-              <Input value={tSubjects} onChange={(e) => setTSubjects(e.target.value)} placeholder="Matematika, IPA, Bahasa Indonesia" disabled={isUploadingPhoto} />
-            </div>
-
-            <div>
-              <Label htmlFor="new-teacher-supervisor">Supervisor / Atasan Pembimbing (Approval Evaluasi)</Label>
-              <NativeSelect
+              <SupervisorField
                 id="new-teacher-supervisor"
                 value={tSupervisorId}
-                onChange={(e) => setTSupervisorId(e.target.value)}
-                disabled={isUploadingPhoto}
-                className="h-10"
-              >
-                <option value="">-- Langsung Pemilik Utama (Default) --</option>
-                {supervisorList.map((sup) => (
-                  <option key={sup.id} value={sup.id}>
-                    {sup.full_name} ({sup.category})
-                  </option>
-                ))}
-              </NativeSelect>
-              <p className="text-[10px] text-slate-500 mt-1">Laporan evaluasi guru ini akan diteruskan ke atasan ini untuk diverifikasi.</p>
+                options={supervisorOptions}
+                onChange={setTSupervisorId}
+                disabled={isUploadingPhoto || Boolean(supervisorsError)}
+                loading={supervisorsLoading}
+                feedback={supervisorLoadError}
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
@@ -725,46 +791,37 @@ export default function DataGuruPage() {
           </div>
 
           <form onSubmit={handleEditSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-3.5 sm:grid-cols-2">
               <div>
-                <Label required>Nama Lengkap & Gelar</Label>
-                <Input required value={editName} onChange={(e) => setEditName(e.target.value)} disabled={isUploadingPhoto} />
+                <Label htmlFor="edit-teacher-name" required>Nama Lengkap & Gelar</Label>
+                <Input id="edit-teacher-name" required value={editName} onChange={(e) => setEditName(e.target.value)} disabled={isUploadingPhoto} />
               </div>
 
               <div>
-                <Label required>Email Akun</Label>
-                <Input required type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} disabled={isUploadingPhoto} />
+                <Label htmlFor="edit-teacher-email" required>Email Akun</Label>
+                <Input id="edit-teacher-email" required type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} disabled={isUploadingPhoto} />
               </div>
 
               <div>
-                <Label required>No. WhatsApp / HP</Label>
-                <Input required type="number" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} disabled={isUploadingPhoto} />
+                <Label htmlFor="edit-teacher-phone" required>No. WhatsApp / HP</Label>
+                <Input id="edit-teacher-phone" required type="tel" inputMode="numeric" value={editPhone} onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, ''))} disabled={isUploadingPhoto} />
               </div>
 
-            </div>
+              <div>
+                <Label htmlFor="edit-teacher-subjects">Subjek Mengajar</Label>
+                <Input id="edit-teacher-subjects" value={editSubjects} onChange={(e) => setEditSubjects(e.target.value)} placeholder="Matematika, IPA" disabled={isUploadingPhoto} />
+                <p className="mt-1.5 text-[11px] text-slate-500">Pisahkan subjek dengan koma.</p>
+              </div>
 
-            <div>
-              <Label>Bidang Mengajar (Pisahkan Komma)</Label>
-              <Input value={editSubjects} onChange={(e) => setEditSubjects(e.target.value)} disabled={isUploadingPhoto} />
-            </div>
-
-            <div>
-              <Label htmlFor="edit-teacher-supervisor">Supervisor / Atasan Pembimbing (Approval Evaluasi)</Label>
-              <NativeSelect
+              <SupervisorField
                 id="edit-teacher-supervisor"
                 value={editSupervisorId}
-                onChange={(e) => setEditSupervisorId(e.target.value)}
-                disabled={isUploadingPhoto}
-                className="h-10"
-              >
-                <option value="">-- Langsung Pemilik Utama (Default) --</option>
-                {supervisorList.map((sup) => (
-                  <option key={sup.id} value={sup.id}>
-                    {sup.full_name} ({sup.category})
-                  </option>
-                ))}
-              </NativeSelect>
-              <p className="text-[10px] text-slate-500 mt-1">Laporan evaluasi guru ini akan diteruskan ke atasan ini untuk diverifikasi.</p>
+                options={editSupervisorOptions}
+                onChange={setEditSupervisorId}
+                disabled={isUploadingPhoto || Boolean(supervisorsError)}
+                loading={supervisorsLoading}
+                feedback={supervisorLoadError}
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
@@ -784,6 +841,13 @@ export default function DataGuruPage() {
       {/* TanStack Table dengan Pagination & Skeleton State */}
       {isLoading ? (
         <SkeletonTable rows={4} />
+      ) : guruError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {guruError.message}
+          <button type="button" onClick={() => void refetchGuru()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
           <div className="overflow-x-auto">
@@ -860,6 +924,7 @@ export default function DataGuruPage() {
               disabled={bulkDeleteGuruMutation.isPending}
               onClick={async () => {
                 await bulkDeleteGuruMutation.mutateAsync(selectedIds);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
                 setSelectedIds([]);
                 setIsBulkDeleteModalOpen(false);
               }}

@@ -63,7 +63,9 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Data Guru / Pengajar',
     items: [
-      { key: 'guru:read', label: 'Melihat Data Guru (Read)' },
+      { key: 'guru:list', label: 'Melihat daftar guru' },
+      { key: 'guru:read', label: 'Melihat detail guru' },
+      { key: 'guru:read_own', label: 'Melihat profil guru sendiri' },
       { key: 'guru:create', label: 'Menambah Guru Baru (Create)' },
       { key: 'guru:update', label: 'Mengedit Data Guru (Update)' },
       { key: 'guru:delete', label: 'Menghapus Data Guru (Delete)' }
@@ -139,7 +141,7 @@ export default function ManajemenPeranPage() {
   // Form State for creating new role
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
-  const [newRolePerms, setNewRolePerms] = useState<string[]>(['guru:read', 'siswa:read']);
+  const [newRolePerms, setNewRolePerms] = useState<string[]>(['siswa:read']);
 
   // Form State for editing role details
   const [editRoleName, setEditRoleName] = useState('');
@@ -163,7 +165,7 @@ export default function ManajemenPeranPage() {
 
     setNewRoleName('');
     setNewRoleDesc('');
-    setNewRolePerms(['guru:read', 'siswa:read']);
+    setNewRolePerms(['siswa:read']);
     setIsFormOpen(false);
   };
 
