@@ -67,7 +67,7 @@ export default function PenggajianPage() {
         <p className="text-xs text-slate-500">
           Menu Penggajian hanya dapat diakses oleh Manajemen, Staff, dan Guru Pengajar.
         </p>
-        <Button variant="outline" onClick={() => router.push('/jadwal')}>
+        <Button variant="outline" onClick={() => router.push('/schedules')}>
           Kembali ke Jadwal Belajar
         </Button>
       </div>
@@ -333,7 +333,7 @@ export default function PenggajianPage() {
                   payrollData.map((item) => (
                     <tr
                       key={item.id}
-                      onClick={() => router.push(`/data-guru/${item.id}`)}
+                      onClick={() => router.push(`/teachers/${item.id}`)}
                       className="hover:bg-amber-50/20 cursor-pointer transition group"
                     >
                       <td className="px-3.5 py-2.5 max-w-[200px]">
@@ -385,7 +385,7 @@ export default function PenggajianPage() {
                           size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
-                            router.push(`/data-guru/${item.id}`);
+                            router.push(`/teachers/${item.id}`);
                           }}
                           className="text-xs group-hover:bg-emerald-600 group-hover:text-white transition"
                         >

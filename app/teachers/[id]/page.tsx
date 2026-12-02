@@ -186,7 +186,7 @@ export default function DetailGuruPage() {
     return (
       <div className="space-y-6">
         <button
-          onClick={() => router.push(can('list', 'teachers') ? '/data-guru' : '/')}
+          onClick={() => router.push(can('list', 'teachers') ? '/teachers' : '/')}
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-emerald-700 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Guru
@@ -195,7 +195,7 @@ export default function DetailGuruPage() {
         <Card className="p-8 text-center space-y-3 bg-white border border-slate-200">
           <p className="text-slate-500 text-sm">Data guru tidak ditemukan atau telah dihapus.</p>
           <button
-            onClick={() => router.push(can('list', 'teachers') ? '/data-guru' : '/')}
+            onClick={() => router.push(can('list', 'teachers') ? '/teachers' : '/')}
             className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
           >
             Lihat Semua Guru
@@ -211,7 +211,7 @@ export default function DetailGuruPage() {
     <div className="space-y-6">
       {/* Back Button */}
       <button
-        onClick={() => router.push(can('list', 'teachers') ? '/data-guru' : '/')}
+        onClick={() => router.push(can('list', 'teachers') ? '/teachers' : '/')}
         className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-emerald-700 transition cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Guru
