@@ -1,3 +1,5 @@
+import type { AttendanceFilter } from '@/lib/attendance-filters';
+import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/stores/useToastStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -23,6 +25,7 @@ export interface PresensiItem {
   approved_at?: string | null;
   created_at?: string;
   updated_at?: string;
+  next_session_number?: number;
   session_log?: {
     id: string;
     session_number: number;
@@ -51,22 +54,22 @@ export interface GroupMeeting {
   students: { id: string; name: string; attendance_id: string | null }[];
 }
 
-export function useGroupMeetingsQuery(month: string, enabled = true) {
+export function usePrepareGroupMeetingsQuery(month: string, enabled: boolean) {
   const user = useAuthStore((state) => state.user);
   return useQuery<GroupMeeting[]>({
     queryKey: ['group-meetings', user?.id, month],
     enabled: enabled && Boolean(user?.id && user.role !== 'parent'),
     queryFn: async () => {
-      const response = await fetch('/api/presensi', {
+      const response = await fetch('/api/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: 'group', month })
+        body: JSON.stringify({ category: 'group', month }),
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Gagal memuat pertemuan kelompok.');
+      const body: ApiResponse<GroupMeeting[]> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
       return body.data;
     },
-    retry: false
+    retry: false,
   });
 }
 
@@ -77,9 +80,9 @@ export function useGroupParticipantAttendanceQuery(meeting: GroupMeeting) {
     enabled: Boolean(userId && meeting.can_record),
     queryFn: async () => {
       const params = new URLSearchParams({ group_meeting_id: meeting.id, month: meeting.meeting_date.slice(0, 7) });
-      const response = await fetch(`/api/presensi?${params}`);
+      const response = await fetch(`/api/attendance?${params}`);
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Gagal memuat presensi peserta.');
+      if (!response.ok) throw new Error(body.error?.message || 'Gagal memuat presensi peserta.');
       return body.data;
     },
     retry: false
@@ -90,13 +93,13 @@ export function useRecordGroupAttendanceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, presentStudents, check_in }: { id: string; presentStudents: string[]; check_in: string }) => {
-      const response = await fetch('/api/presensi', {
+      const response = await fetch('/api/attendance', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: 'group', id, presentStudents, check_in })
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Gagal mencatat kehadiran kelompok.');
+      if (!response.ok) throw new Error(body.error?.message || 'Gagal mencatat kehadiran kelompok.');
     },
     onSuccess: async () => {
       await Promise.all(['group-meetings', 'presensi', 'presensi-infinite', 'guru-detail', 'approval-list', 'payroll']
@@ -109,10 +112,12 @@ export function useRecordGroupAttendanceMutation() {
 
 // Fetch all attendance records with staleTime: 0
 export function usePresensiQuery(teacherId?: string) {
+  const userId = useAuthStore((state) => state.user?.id);
   return useQuery<PresensiItem[]>({
-    queryKey: teacherId ? [...PRESENSI_QUERY_KEY, teacherId] : PRESENSI_QUERY_KEY,
+    queryKey: [...PRESENSI_QUERY_KEY, userId, teacherId],
+    enabled: Boolean(userId),
     queryFn: async () => {
-      const url = teacherId ? `/api/presensi?teacher_id=${teacherId}` : '/api/presensi';
+      const url = teacherId ? `/api/attendance?teacher_id=${teacherId}` : '/api/attendance';
       const res = await fetch(url);
       if (!res.ok) throw new Error('Gagal mengambil data presensi');
       const json = await res.json();
@@ -123,29 +128,39 @@ export function usePresensiQuery(teacherId?: string) {
   });
 }
 
-// Hook for Infinite Scroll loading of Presensi via TanStack Query
-export function useInfinitePresensiQuery(teacherId?: string, pageSize = 6) {
+type AttendanceListFilters = { month: string; status: AttendanceFilter };
+type AttendanceListMeta = {
+  pagination: Pagination;
+  counts: Record<AttendanceFilter, number>;
+  groupRevisionCounts: Record<string, number>;
+  groupMeetings: GroupMeeting[];
+};
+
+async function fetchAttendancePage(filters: AttendanceListFilters, page: number, pageSize: number) {
+  const params = new URLSearchParams({ ...filters, page: String(page), pageSize: String(pageSize) });
+  const response = await fetch(`/api/attendance?${params}`);
+  const body: ApiResponse<PresensiItem[], AttendanceListMeta> = await response.json();
+  if (!body.success) throw new Error(body.error.message);
+  return { items: body.data, meta: body.meta };
+}
+
+export function usePaginatedPresensiQuery(filters: AttendanceListFilters, page: number, pageSize: number, enabled: boolean) {
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery({
+    queryKey: [...PRESENSI_QUERY_KEY, 'page', userId, filters, page, pageSize],
+    enabled: enabled && Boolean(userId),
+    queryFn: () => fetchAttendancePage(filters, page, pageSize),
+  });
+}
+
+export function useInfinitePresensiQuery(filters: AttendanceListFilters, pageSize: number, enabled: boolean) {
+  const userId = useAuthStore((state) => state.user?.id);
   return useInfiniteQuery({
-    queryKey: teacherId ? ['presensi-infinite', teacherId, pageSize] : ['presensi-infinite', pageSize],
-    queryFn: async ({ pageParam = 1 }) => {
-      const baseUrl = teacherId ? `/api/presensi?teacher_id=${teacherId}` : '/api/presensi';
-      const sep = baseUrl.includes('?') ? '&' : '?';
-      const url = `${baseUrl}${sep}page=${pageParam}&limit=${pageSize}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Gagal mengambil data presensi');
-      const json = await res.json();
-      const items: PresensiItem[] = json.data || [];
-      return {
-        items,
-        page: pageParam as number,
-        hasMore: items.length >= pageSize
-      };
-    },
+    queryKey: ['presensi-infinite', userId, filters, pageSize],
+    enabled: enabled && Boolean(userId),
+    queryFn: ({ pageParam }) => fetchAttendancePage(filters, pageParam, pageSize),
     initialPageParam: 1,
-    getNextPageParam: (lastPage, allPages) => {
-      return lastPage.hasMore ? allPages.length + 1 : undefined;
-    },
-    staleTime: 0
+    getNextPageParam: ({ meta }) => meta?.pagination.hasNextPage ? meta.pagination.page + 1 : undefined,
   });
 }
 
@@ -161,14 +176,14 @@ export function useCheckInMutation() {
       check_in?: string;
       bypass_schedule?: boolean;
     }) => {
-      const res = await fetch('/api/presensi', {
+      const res = await fetch('/api/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal melakukan Check-In');
+        throw new Error(err.error?.message || 'Gagal melakukan Check-In');
       }
       return res.json();
     },
@@ -177,7 +192,7 @@ export function useCheckInMutation() {
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
-      toast.success(data?.message || 'Check-In 1-Klik Berhasil!');
+      toast.success(data.meta?.alreadyCheckedIn ? 'Guru sudah check-in untuk sesi ini.' : 'Check-in berhasil!');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal melakukan Check-In!');
@@ -205,18 +220,18 @@ export function useSubmitSessionLogMutation() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal mengirim laporan belajar siswa');
+        throw new Error(err.error?.message || 'Gagal mengirim laporan belajar siswa');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
-      toast.success(data?.message || 'Laporan belajar berhasil disimpan dan menunggu persetujuan.');
+      toast.success('Laporan belajar berhasil disimpan dan menunggu persetujuan.');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal mengirim laporan belajar!');
@@ -229,25 +244,25 @@ export function useManualVerifyMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, status }: { id: string; status: 'ManualVerified' | 'Valid' }) => {
-      const res = await fetch(`/api/presensi/${id}`, {
+      const res = await fetch(`/api/attendance/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal memvalidasi sesi secara manual');
+        throw new Error(err.error?.message || 'Gagal memvalidasi sesi secara manual');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
-      toast.info(data?.message || 'Sesi berhasil divalidasi manual oleh Admin!');
+      toast.info('Sesi berhasil divalidasi manual oleh Admin!');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal memvalidasi sesi!');
@@ -262,33 +277,31 @@ export function useApprovalPresensiMutation() {
     mutationFn: async ({
       id,
       status,
-      approved_by,
       approval_notes
     }: {
       id: string;
       status: 'Valid' | 'Invalid' | 'PendingApproval';
-      approved_by?: string;
       approval_notes?: string;
     }) => {
-      const res = await fetch(`/api/presensi/${id}`, {
+      const res = await fetch(`/api/attendance/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, approved_by, approval_notes })
+        body: JSON.stringify({ status, approval_notes })
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal memproses approval laporan');
+        throw new Error(err.error?.message || 'Gagal memproses approval laporan');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
-      toast.success(data?.message || 'Status laporan evaluasi berhasil diperbarui!');
+      toast.success('Status laporan evaluasi berhasil diperbarui!');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal memproses approval!');
@@ -302,17 +315,17 @@ export function useDeletePresensiMutation(category: 'private' | 'group' = 'priva
   return useMutation({
     mutationFn: async (id: string) => {
       const suffix = category === 'group' ? '?category=group' : '';
-      const res = await fetch(`/api/presensi/${encodeURIComponent(id)}${suffix}`, { method: 'DELETE' });
+      const res = await fetch(`/api/attendance/${encodeURIComponent(id)}${suffix}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal menghapus rekod presensi');
+        throw new Error(err.error?.message || 'Gagal menghapus rekod presensi');
       }
       return res.json();
     },
-    onSuccess: async (data) => {
+    onSuccess: async () => {
       await Promise.all(['presensi', 'presensi-infinite', 'group-meetings', 'approval-list', 'guru-detail', 'payroll']
         .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
-      toast.success(data?.message || 'Rekod presensi berhasil dihapus.');
+      toast.success('Rekod presensi berhasil dihapus.');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal menghapus rekod presensi!');

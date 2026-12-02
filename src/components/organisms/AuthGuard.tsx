@@ -1,9 +1,10 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeft, Lock, Sprout } from 'lucide-react';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { ArrowLeft, Lock } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 import { useAbility, CRUDAction, Resource } from '@/hooks/useAbility';
 import { Button } from '../atoms/Button';
 import { Card } from '../atoms/Card';
@@ -14,22 +15,22 @@ export interface AuthGuardProps {
 
 const ROUTE_PERMISSIONS: Record<string, { action: CRUDAction; resource: Resource }> = {
   '/': { action: 'read', resource: 'dashboard' },
-  '/presensi': { action: 'read', resource: 'presensi' },
-  '/jadwal': { action: 'read', resource: 'jadwal' },
-  '/kelompok': { action: 'read', resource: 'kelompok' },
-  '/data-guru': { action: 'read', resource: 'guru' },
-  '/data-siswa': { action: 'read', resource: 'siswa' },
-  '/data-wali': { action: 'read', resource: 'wali' },
-  '/data-staff': { action: 'read', resource: 'staff' },
-  '/data-pengguna': { action: 'manage', resource: 'roles' },
-  '/penggajian': { action: 'read', resource: 'penggajian' },
-  '/manajemen-peran': { action: 'manage', resource: 'roles' }
+  '/attendance': { action: 'read', resource: 'attendance' },
+  '/schedules': { action: 'read', resource: 'schedules' },
+  '/groups': { action: 'read', resource: 'groups' },
+  '/teachers': { action: 'list', resource: 'teachers' },
+  '/students': { action: 'read', resource: 'students' },
+  '/parents': { action: 'read', resource: 'parents' },
+  '/staff': { action: 'read', resource: 'staff' },
+  '/users': { action: 'manage', resource: 'roles' },
+  '/payroll': { action: 'read', resource: 'payroll' },
+  '/roles': { action: 'manage', resource: 'roles' }
 };
 
 export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { user } = useAuthStore();
+  const { user } = useAuth();
   const { can } = useAbility();
   const [hasMounted, setHasMounted] = useState(false);
 
@@ -44,9 +45,15 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
     (route) => pathname === route || (route !== '/' && pathname.startsWith(route))
   );
 
-  const isAllowed = isAuthenticated
-    ? (reqPerm ? can(ROUTE_PERMISSIONS[reqPerm].action, ROUTE_PERMISSIONS[reqPerm].resource) : true)
-    : false;
+  const ownGuruPath = user?.teacher_id ? `/teachers/${user.teacher_id}` : null;
+  const canReadOwnGuru = Boolean(ownGuruPath && can('read_own', 'teachers'));
+  const isAllowed = isAuthenticated && (
+    pathname === '/teachers'
+      ? can('list', 'teachers') || canReadOwnGuru
+      : pathname.startsWith('/teachers/')
+        ? can('read', 'teachers') || (canReadOwnGuru && pathname === ownGuruPath)
+        : !reqPerm || can(ROUTE_PERMISSIONS[reqPerm].action, ROUTE_PERMISSIONS[reqPerm].resource)
+  );
 
   useEffect(() => {
     if (hasMounted) {
@@ -62,8 +69,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   if (!hasMounted) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center shadow-lg animate-pulse mb-3">
-          <Sprout className="w-7 h-7" />
+        <div className="w-12 h-12 rounded-2xl bg-white ring-1 ring-slate-200 flex items-center justify-center shadow-lg animate-pulse mb-3">
+          <Image src="/logo.png" alt="" width={642} height={548} sizes="28px" className="w-7 h-7 object-contain" />
         </div>
         <p className="text-xs font-semibold text-slate-500 font-mono">Memeriksa Sesi Login...</p>
       </div>
@@ -80,8 +87,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center shadow-lg animate-pulse mb-3">
-          <Sprout className="w-7 h-7" />
+        <div className="w-12 h-12 rounded-2xl bg-white ring-1 ring-slate-200 flex items-center justify-center shadow-lg animate-pulse mb-3">
+          <Image src="/logo.png" alt="" width={642} height={548} sizes="28px" className="w-7 h-7 object-contain" />
         </div>
         <p className="text-xs font-semibold text-slate-500 font-mono">Mengarahkan ke Halaman Login...</p>
       </div>
@@ -100,7 +107,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
             <p className="text-xs text-slate-600 font-medium mt-1">
               Halaman <strong className="text-slate-900">{pathname}</strong> membutuhkan izin (ability): {' '}
               <span className="font-semibold text-emerald-800">
-                {reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
+                {pathname.startsWith('/teachers/') ? 'teachers:read atau teachers:read_own' : reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
               </span>.
             </p>
           </div>

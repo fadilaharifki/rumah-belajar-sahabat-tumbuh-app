@@ -1,7 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getCoreRowModel, useReactTable, type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { DataTable } from '@/components/molecules/DataTable';
+import { TablePagination } from '@/components/molecules/TablePagination';
+import { useAuthStore } from '@/stores/useAuthStore';
+import type { ApiResponse } from '@/lib/api-response';
 import { format } from 'date-fns';
 import { Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/atoms/Badge';
@@ -44,65 +49,75 @@ export interface LearningGroup {
 
 type MemberChange = { action: 'add' } | { action: 'remove' | 'move'; member: GroupMember };
 
-export function GroupSchedules({ groups, students, canManage, onArchiveGroup }: {
+export function GroupSchedules({ groups, students, canManage, onArchiveGroup, pagination, totalGroups, onPaginationChange }: {
   groups: LearningGroup[];
   students: SelectOption[];
   canManage: boolean;
   onArchiveGroup?: (group: LearningGroup) => void;
+  pagination: PaginationState;
+  totalGroups: number;
+  onPaginationChange: (pagination: PaginationState) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = groups.find((group) => group.id === selectedId);
+  const columns: ColumnDef<LearningGroup>[] = [
+    { accessorKey: 'title', header: 'Kelompok', cell: ({ row }) => <strong>{row.original.title}</strong> },
+    { accessorKey: 'teacher_name', header: 'Guru' },
+    {
+      id: 'schedule',
+      header: 'Jadwal',
+      cell: ({ row: { original: group } }) => group.weekly_slots.length ? group.weekly_slots.map((slot) => (
+        <div key={slot.day + slot.time} className="whitespace-nowrap">{slot.day}, {slot.time.slice(0, 5)} WIB</div>
+      )) : 'Belum dijadwalkan',
+    },
+    {
+      id: 'members',
+      header: 'Anggota saat ini',
+      cell: ({ row }) => row.original.students.filter((member) => member.active !== false).length,
+    },
+    {
+      id: 'actions',
+      header: 'Aksi',
+      cell: ({ row: { original: group } }) => (
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button variant="outline" size="sm" onClick={() => setSelectedId(group.id)}>Lihat detail</Button>
+          {onArchiveGroup && (
+            <Button variant="ghost" size="sm" className="w-9 px-0 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+              title="Arsipkan kelompok" aria-label={`Arsipkan ${group.title}`} onClick={() => onArchiveGroup(group)}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+  const table = useReactTable({
+    data: groups,
+    columns,
+    getRowId: (group) => group.id,
+    getCoreRowModel: getCoreRowModel(),
+    manualPagination: true,
+    rowCount: totalGroups,
+    state: { pagination },
+    onPaginationChange: (update) => onPaginationChange(typeof update === 'function' ? update(pagination) : update),
+  });
 
   return (
     <>
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[480px] text-left text-xs">
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-            <tr>
-              <th scope="col" className="px-3 py-2.5">Kelompok</th>
-              <th scope="col" className="px-3 py-2.5">Guru</th>
-              <th scope="col" className="px-3 py-2.5">Jadwal</th>
-              <th scope="col" className="px-3 py-2.5">Anggota saat ini</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {groups.map((group) => (
-              <tr key={group.id}>
-                <td className="px-3 py-2.5 font-semibold text-slate-900">{group.title}</td>
-                <td className="px-3 py-2.5">{group.teacher_name}</td>
-                <td className="whitespace-nowrap px-3 py-2.5">
-                  {group.weekly_slots.length ? group.weekly_slots.map((slot) => (
-                    <div key={slot.day + slot.time}>{slot.day}, {slot.time.slice(0, 5)} WIB</div>
-                  )) : 'Belum dijadwalkan'}
-                </td>
-                <td className="px-3 py-2.5">{group.students.filter((member) => member.active !== false).length}</td>
-                <td className="px-3 py-2.5 text-right">
-                  <div className="flex flex-wrap justify-end gap-1">
-                    <Button variant="outline" size="sm" onClick={() => setSelectedId(group.id)}>Lihat detail</Button>
-                    {onArchiveGroup && (
-                      <Button variant="ghost" size="sm" className="w-9 px-0 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                        title="Arsipkan kelompok" aria-label={`Arsipkan ${group.title}`} onClick={() => onArchiveGroup(group)}>
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {!groups.length && <tr><td colSpan={5} className="p-6 text-center text-slate-500">Belum ada kelompok untuk ditampilkan.</td></tr>}
-          </tbody>
-        </table>
+      <Card className="overflow-hidden p-0">
+        <DataTable table={table} emptyMessage="Belum ada kelompok untuk ditampilkan."
+          columnClasses={{ actions: { header: 'text-right' } }} />
+        <TablePagination table={table} />
       </Card>
-      {selected && <GroupDetails key={selected.id} group={selected} destinations={groups}
+      {selected && <GroupDetails key={selected.id} group={selected} hasDestinations={totalGroups > 1}
         students={students} canManage={canManage} onClose={() => setSelectedId(null)} />}
     </>
   );
 }
 
-function GroupDetails({ group, destinations, students, canManage, onClose }: {
+function GroupDetails({ group, hasDestinations, students, canManage, onClose }: {
   group: LearningGroup;
-  destinations: LearningGroup[];
+  hasDestinations: boolean;
   students: SelectOption[];
   canManage: boolean;
   onClose: () => void;
@@ -114,7 +129,7 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (selected: MemberChange) => {
-      const response = await fetch(`/api/kelompok/${group.id}`, {
+      const response = await fetch(`/api/groups/${group.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -123,8 +138,8 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
           ...(selected.action === 'move' ? { destinationId } : {})
         })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Anggota kelompok gagal diperbarui.');
+      const body: ApiResponse<{ id: string }> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
     },
     onSuccess: async () => {
       await Promise.all(['learning-groups', 'group-schedule-options', 'weekly-group-schedules', 'group-meetings'].map((key) =>
@@ -140,7 +155,18 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
     setDestinationId('');
     setChange(next);
   };
-  const otherGroups = destinations.filter((item) => item.id !== group.id);
+  const userId = useAuthStore((state) => state.user?.id);
+  const destinations = useQuery({
+    queryKey: ['learning-groups', 'options', userId],
+    enabled: Boolean(userId) && canManage && change?.action === 'move',
+    queryFn: async () => {
+      const response = await fetch('/api/groups?view=options');
+      const body: ApiResponse<Pick<LearningGroup, 'id' | 'title' | 'teacher_name'>[]> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
+      return body.data;
+    },
+  });
+  const otherGroups = (destinations.data ?? []).filter((item) => item.id !== group.id);
   const eligibleStudents = students.filter((student) => !group.students.some((member) => member.id === student.value));
   const title = change?.action === 'add' ? 'Tambah siswa'
     : change?.action === 'move' ? `Pindahkan ${change.member.name}`
@@ -169,7 +195,13 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
               <Label id="group-member-destination" required>Kelompok tujuan</Label>
               <Select aria-labelledby="group-member-destination" options={otherGroups.map((item) => ({
                 value: item.id, label: item.title, subLabel: item.teacher_name
-              }))} value={destinationId} onChange={setDestinationId} placeholder="Pilih kelompok tujuan" disabled={mutation.isPending} />
+              }))} value={destinationId} onChange={setDestinationId} placeholder={destinations.isLoading ? 'Memuat kelompok…' : 'Pilih kelompok tujuan'}
+                disabled={mutation.isPending || destinations.isLoading || destinations.isError} />
+              {destinations.isError && (
+                <p role="alert" className="mt-1 text-xs text-rose-700">
+                  Kelompok tujuan gagal dimuat. <button type="button" className="underline" onClick={() => void destinations.refetch()}>Coba lagi</button>
+                </p>
+              )}
             </div>
           )}
           <fieldset disabled={mutation.isPending}>
@@ -201,7 +233,7 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
                   </div>
                   {canManage && member.active !== false && !member.ends_on && (
                     <div className="flex gap-1">
-                      {otherGroups.length > 0 && <Button variant="ghost" size="sm"
+                      {hasDestinations && <Button variant="ghost" size="sm"
                         onClick={() => startChange({ action: 'move', member })}>Pindahkan</Button>}
                       <Button variant="ghost" size="sm" className="text-rose-700"
                         onClick={() => startChange({ action: 'remove', member })}>Keluarkan</Button>

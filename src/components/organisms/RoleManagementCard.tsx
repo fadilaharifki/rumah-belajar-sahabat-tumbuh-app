@@ -10,8 +10,8 @@ import { Label } from '../atoms/Label';
 export const ALL_FEATURES = [
   { key: 'dashboard', label: 'Dashboard Utama', path: '/' },
   { key: 'absensi', label: 'Lembar Absensi & Presensi', path: '/absensi' },
-  { key: 'jadwal', label: 'Jadwal Ngajar', path: '/jadwal' },
-  { key: 'penggajian', label: 'Rekap Penggajian Guru', path: '/penggajian' },
+  { key: 'jadwal', label: 'Jadwal Ngajar', path: '/schedules' },
+  { key: 'penggajian', label: 'Rekap Penggajian Guru', path: '/payroll' },
   { key: 'perkembangan-siswa', label: 'Catatan Progress Siswa', path: '/perkembangan-siswa' },
   { key: 'data-master', label: 'Data Master (Guru & Siswa)', path: '/data-master' },
   { key: 'role-management', label: 'Manajemen Peran & Izin', path: '/data-master' }

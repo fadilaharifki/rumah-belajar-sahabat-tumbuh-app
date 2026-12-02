@@ -1,3 +1,4 @@
+import { toApiCategory, toApiStatus, toStoredCategory, toStoredStatus } from '@/lib/account-api-values';
 import { NextResponse } from 'next/server';
 import { supabase, supabaseAuthAdmin } from '@/lib/supabaseClient';
 
@@ -13,6 +14,22 @@ const PRESET_ROLE_NAMES: Record<string, string> = {
   '33333333-3333-3333-3333-000000000003': 'Wali Siswa / Orang Tua',
   '44444444-4444-4444-4444-000000000004': 'Staff Administrasi & Keuangan'
 };
+
+type LegacyUser = {
+  id: string;
+  name?: string;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  category: string | null;
+  role_id: string | null;
+  roles: { name: string } | null;
+  status: string | null;
+  created_at: string | null;
+};
+
+type NamedContact = { email: string | null; name: string | null };
 
 // GET /api/users - Fetch users from public.users with optional category/role_id filter
 export async function GET(request: Request) {
@@ -40,7 +57,9 @@ export async function GET(request: Request) {
       .order(dbSortColumn, { ascending: isAscending });
 
     if (category && category !== 'all') {
-      query = query.eq('category', category);
+      const storedCategory = toStoredCategory(category);
+      if (!storedCategory) return NextResponse.json({ error: 'Invalid user category.' }, { status: 400 });
+      query = query.eq('category', storedCategory);
     }
     if (roleId && roleId !== 'all') {
       query = query.eq('role_id', roleId);
@@ -50,15 +69,15 @@ export async function GET(request: Request) {
 
     if (error) {
       console.warn('Supabase users query error:', error.message);
-      return NextResponse.json({ data: [], source: 'error', error: error.message });
+      return NextResponse.json({ data: [], source: 'error', error: 'Failed to load users.' });
     }
 
-    const rawUsers = data || [];
+    const rawUsers: LegacyUser[] = data ?? [];
 
     // Auto-heal any user rows where full_name is 'Pengguna Baru' or empty by looking up real names
-    const needsHeal = rawUsers.filter((u: any) => !u.full_name || u.full_name === 'Pengguna Baru' || u.full_name === 'Pengguna');
+    const needsHeal = rawUsers.filter((u) => !u.full_name || u.full_name === 'Pengguna Baru' || u.full_name === 'Pengguna');
     if (needsHeal.length > 0) {
-      const healEmails = needsHeal.map((u: any) => (u.email || '').toLowerCase().trim()).filter(Boolean);
+      const healEmails = needsHeal.map((u) => (u.email || '').toLowerCase().trim()).filter(Boolean);
       try {
         const [tRes, pRes, sRes] = await Promise.all([
           supabase.from('teachers').select('email, name').in('email', healEmails),
@@ -67,9 +86,12 @@ export async function GET(request: Request) {
         ]);
 
         const nameMap = new Map<string, string>();
-        (tRes.data || []).forEach((t: any) => { if (t.email && t.name) nameMap.set(t.email.toLowerCase().trim(), t.name); });
-        (pRes.data || []).forEach((p: any) => { if (p.email && p.name) nameMap.set(p.email.toLowerCase().trim(), p.name); });
-        (sRes.data || []).forEach((s: any) => { if (s.email && s.name) nameMap.set(s.email.toLowerCase().trim(), s.name); });
+        for (const result of [tRes, pRes, sRes]) {
+          const contacts: NamedContact[] = result.data ?? [];
+          for (const { email, name } of contacts) {
+            if (email && name) nameMap.set(email.toLowerCase().trim(), name);
+          }
+        }
 
         for (const u of rawUsers) {
           if (!u.full_name || u.full_name === 'Pengguna Baru' || u.full_name === 'Pengguna') {
@@ -87,8 +109,8 @@ export async function GET(request: Request) {
       }
     }
 
-    const formatted = rawUsers.map((u: any) => {
-      const name = u.full_name || u.name || (u.email ? u.email.split('@')[0] : 'Pengguna');
+    const formatted = rawUsers.map((u) => {
+      const name = u.full_name || u.name || (u.email ? u.email.split('@')[0] : 'User');
       return {
         id: u.id,
         name: name,
@@ -96,17 +118,17 @@ export async function GET(request: Request) {
         email: u.email,
         phone: u.phone,
         avatar_url: u.avatar_url || '',
-        category: u.category || 'Pengguna',
+        category: toApiCategory(u.category),
         role_id: u.role_id,
-        role_name: u.roles?.name || (u.role_id ? PRESET_ROLE_NAMES[u.role_id] : null) || u.category || 'Pengguna System',
-        status: u.status || 'Aktif',
+        role_name: u.roles?.name || (u.role_id ? PRESET_ROLE_NAMES[u.role_id] : null) || u.category || 'System user',
+        status: toApiStatus(u.status),
         created_at: u.created_at
       };
     });
 
     return NextResponse.json({ data: formatted, source: 'supabase' });
-  } catch (err: any) {
-    return NextResponse.json({ data: [], source: 'fallback', error: err.message });
+  } catch {
+    return NextResponse.json({ data: [], source: 'fallback', error: 'Failed to load users.' });
   }
 }
 
@@ -114,10 +136,16 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { full_name, email, phone, category = 'Guru', role_id = '22222222-2222-2222-2222-000000000002', status = 'Aktif' } = body;
+    const { full_name, email, phone, category: inputCategory = 'teacher', role_id = '22222222-2222-2222-2222-000000000002', status: inputStatus = 'active' } = body;
 
     if (!email || !full_name) {
-      return NextResponse.json({ success: false, error: 'Email dan Nama Lengkap wajib diisi!' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Email and full name are required.' }, { status: 400 });
+    }
+
+    const category = toStoredCategory(inputCategory);
+    const status = toStoredStatus(inputStatus);
+    if (!category || !status) {
+      return NextResponse.json({ success: false, error: 'Invalid user category or account status.' }, { status: 400 });
     }
 
     let authUserId: string | null = null;
@@ -164,8 +192,8 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
-        data: { ...data, generated_password: randomPassword },
-        message: 'Pengguna baru & akun Supabase Auth berhasil dibuat!'
+        data: { ...data, category: toApiCategory(data.category), status: toApiStatus(data.status), generated_password: randomPassword },
+        message: 'The user and Supabase Auth account were created.'
       });
     }
 
@@ -174,14 +202,14 @@ export async function POST(request: Request) {
       full_name,
       email,
       phone,
-      category,
+      category: inputCategory,
       role_id,
-      status,
+      status: inputStatus,
       generated_password: randomPassword
     };
 
     return NextResponse.json({ success: true, data: mockUser, note: 'Mock mode' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: 'Failed to create the user account.' }, { status: 500 });
   }
 }

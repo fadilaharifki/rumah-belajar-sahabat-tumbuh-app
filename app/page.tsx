@@ -72,7 +72,7 @@ export default function DashboardPage() {
 
   const totalSessionsMonth = monthAttendance.length;
 
-  const canReadPayroll = can('read', 'penggajian');
+  const canReadPayroll = can('read', 'payroll');
   const payroll = usePayrollQuery(currentMonth, canReadPayroll && !isTeacher);
   const teacherDetail = useGuruDetailQuery(canReadPayroll && isTeacher ? teacherId ?? '' : '', currentMonth);
   const payrollStatus = isTeacher ? teacherDetail : payroll;
@@ -90,14 +90,14 @@ export default function DashboardPage() {
 
   // Clean, permission-filtered mobile quick links
   const mobileQuickLinks = [
-    { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, color: 'bg-amber-100 text-amber-900 border-amber-200', isVisible: can('read', 'siswa') },
-    { name: 'Jadwal', href: '/jadwal', icon: CalendarDays, color: 'bg-emerald-100 text-emerald-900 border-emerald-200', isVisible: can('read', 'jadwal') },
-    { name: 'Guru', href: '/data-guru', icon: Users, color: 'bg-teal-100 text-teal-900 border-teal-200', isVisible: can('read', 'guru') },
-    { name: 'Wali', href: '/data-wali', icon: HeartHandshake, color: 'bg-blue-100 text-blue-900 border-blue-200', isVisible: can('read', 'wali') },
-    { name: 'Staff', href: '/data-staff', icon: UserCheck, color: 'bg-indigo-100 text-indigo-900 border-indigo-200', isVisible: can('read', 'staff') },
-    { name: 'Pengguna', href: '/data-pengguna', icon: UserCog, color: 'bg-purple-100 text-purple-900 border-purple-200', isVisible: can('manage', 'roles') },
-    { name: 'Payroll', href: '/penggajian', icon: Calculator, color: 'bg-rose-100 text-rose-900 border-rose-200', isVisible: can('read', 'penggajian') },
-    { name: 'Akun', href: '/pengaturan', icon: Settings, color: 'bg-slate-100 text-slate-900 border-slate-200', isVisible: true },
+    { name: 'Siswa', href: '/students', icon: GraduationCap, color: 'bg-amber-100 text-amber-900 border-amber-200', isVisible: can('read', 'students') },
+    { name: 'Jadwal', href: '/schedules', icon: CalendarDays, color: 'bg-emerald-100 text-emerald-900 border-emerald-200', isVisible: can('read', 'schedules') },
+    { name: 'Guru', href: '/teachers', icon: Users, color: 'bg-teal-100 text-teal-900 border-teal-200', isVisible: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
+    { name: 'Wali', href: '/parents', icon: HeartHandshake, color: 'bg-blue-100 text-blue-900 border-blue-200', isVisible: can('read', 'parents') },
+    { name: 'Staff', href: '/staff', icon: UserCheck, color: 'bg-indigo-100 text-indigo-900 border-indigo-200', isVisible: can('read', 'staff') },
+    { name: 'Pengguna', href: '/users', icon: UserCog, color: 'bg-purple-100 text-purple-900 border-purple-200', isVisible: can('manage', 'roles') },
+    { name: 'Payroll', href: '/payroll', icon: Calculator, color: 'bg-rose-100 text-rose-900 border-rose-200', isVisible: can('read', 'payroll') },
+    { name: 'Akun', href: '/settings', icon: Settings, color: 'bg-slate-100 text-slate-900 border-slate-200', isVisible: true },
   ].filter((item) => item.isVisible);
 
   const displayRoleName = user?.role_name
@@ -137,7 +137,7 @@ export default function DashboardPage() {
       </div>
 
       {/* PENDING APPROVAL NOTIFICATION BANNER (For Supervisor / Pemilik) */}
-      {can('approve', 'presensi') && pendingApprovalCount > 0 && (
+      {can('approve', 'attendance') && pendingApprovalCount > 0 && (
         <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-amber-500 text-white shrink-0 shadow-xs">
@@ -153,7 +153,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <Link
-            href="/presensi?tab=pending"
+            href="/attendance?tab=pending"
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs shrink-0 cursor-pointer"
           >
             <span>Review & Approval</span>
@@ -196,7 +196,7 @@ export default function DashboardPage() {
 
       {/* Core Count Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {can('read', 'siswa') && (
+        {can('read', 'students') && (
           <Card variant="emerald" className="p-4 sm:p-6 space-y-2 sm:space-y-3 hover:scale-[1.01] transition">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-800">
@@ -215,7 +215,7 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        {can('read', 'guru') && (
+        {can('list', 'teachers') && (
           <Card variant="amber" className="p-4 sm:p-6 space-y-2 sm:space-y-3 hover:scale-[1.01] transition">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-amber-900">
@@ -253,7 +253,7 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        {can('read', 'jadwal') && (
+        {can('read', 'schedules') && (
           <Card variant="default" className="p-4 sm:p-6 space-y-2 sm:space-y-3 bg-white border border-slate-200 hover:scale-[1.01] transition">
             <div className="flex items-center justify-between">
               <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -291,7 +291,7 @@ export default function DashboardPage() {
               )}
             </div>
 
-            <Link href="/penggajian">
+            <Link href="/payroll">
               <Badge variant="emerald" size="md" className="cursor-pointer hover:bg-emerald-200 transition">
                 {isTeacher ? 'Lihat Slip Gaji Saya' : 'Lihat Rekap Payroll Lengkap'} <ArrowRight className="w-4 h-4 ml-1" />
               </Badge>

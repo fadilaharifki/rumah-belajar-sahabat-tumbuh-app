@@ -1,146 +1,153 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { accountStatusToUi, toApiStatus } from '@/lib/account-api-values';
+import type { ApiResponse, Pagination } from '@/lib/api-response';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 
 export interface WaliItem {
   id: string;
   name: string;
   phone: string;
-  email: string;
+  email: string | null;
   address: string;
   avatar_url?: string;
-  studentCount: number;
-  role_id: string;
+  children_count: number;
+  children_names: string[];
+  role_id: string | null;
   status: string;
 }
 
 export const WALI_QUERY_KEY = ['wali'];
 
-// Hook for fetching all Wali (Parents) with BE sorting support
-export function useWaliQuery(sortBy?: string, sortOrder?: 'asc' | 'desc') {
-  return useQuery<WaliItem[]>({
-    queryKey: ['wali', sortBy || '', sortOrder || ''],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (sortBy) params.append('sort_by', sortBy);
-      if (sortOrder) params.append('sort_order', sortOrder);
-      const queryStr = params.toString() ? `?${params.toString()}` : '';
+async function readGuardianResponse<T, Meta extends Record<string, unknown> = Record<string, unknown>>(response: Response) {
+  const result: ApiResponse<T, Meta> = await response.json();
+  if (!result.success) throw new Error(result.error.message);
+  if (!response.ok) throw new Error('Permintaan data wali gagal.');
+  return result;
+}
 
-      const res = await fetch(`/api/wali${queryStr}`);
-      if (!res.ok) throw new Error('Gagal mengambil data wali siswa');
-      const json = await res.json();
-      return json.data || [];
+export function useWaliQuery({ page, pageSize, search, sortBy, sortOrder }: {
+  page: number;
+  pageSize: number;
+  search: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}) {
+  const { user } = useAuthStore();
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (search) params.set('search', search);
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortOrder) params.set('sort_order', sortOrder);
+
+  return useQuery({
+    queryKey: [...WALI_QUERY_KEY, 'list', user?.id, user?.role_id, params.toString()],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const response = await fetch(`/api/parents?${params}`);
+      const result = await readGuardianResponse<WaliItem[], { pagination: Pagination }>(response);
+      if (!result.meta?.pagination) throw new Error('Metadata daftar wali tidak tersedia.');
+      return {
+        guardians: result.data.map((guardian) => ({ ...guardian, status: accountStatusToUi(guardian.status) })),
+        pagination: result.meta.pagination,
+      };
     },
-    staleTime: 0,
-    refetchOnMount: true
   });
 }
 
-// Hook for adding a new Wali with Toast Notifications
-export function useCreateWaliMutation() {
+export function useParentOptionsQuery(enabled: boolean) {
+  const { user } = useAuthStore();
+  return useQuery({
+    queryKey: [...WALI_QUERY_KEY, 'dropdown', user?.id, user?.role_id],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: async () => {
+      const res = await fetch('/api/dropdown/parents');
+      return (await readGuardianResponse<Pick<WaliItem, 'id' | 'name'>[]>(res)).data;
+    },
+  });
+}
+
+function useInvalidateGuardianQueries() {
   const queryClient = useQueryClient();
+  return () => {
+    for (const key of [WALI_QUERY_KEY, ['parents'], ['users'], ['siswa'], ['siswa-detail'], ['siswa-infinite']]) {
+      void queryClient.invalidateQueries({ queryKey: key });
+    }
+  };
+}
+
+export function useCreateWaliMutation() {
+  const invalidate = useInvalidateGuardianQueries();
   return useMutation({
-    mutationFn: async (newWali: { name: string; phone: string; email?: string; address?: string; avatar_url?: string }) => {
-      const res = await fetch('/api/wali', {
+    mutationFn: async (guardian: { name: string; phone: string; email?: string; address?: string; avatar_url?: string }) => {
+      const res = await fetch('/api/parents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newWali)
+        body: JSON.stringify(guardian),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal membuat data wali siswa');
-      }
-      return res.json();
+      return readGuardianResponse<{ name: string; email: string; generated_password: string }>(res);
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: WALI_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.success(data?.message || 'Data wali siswa baru berhasil ditambahkan!');
+    onSuccess: () => {
+      invalidate();
+      toast.success('Data wali siswa baru berhasil ditambahkan!');
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Gagal menambahkan wali siswa baru!');
-    }
+    onError: (error) => toast.error(error.message),
   });
 }
 
-// Hook for updating Wali / resetting password / toggling status with Toast Notifications
 export function useUpdateWaliMutation() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateGuardianQueries();
   return useMutation({
-    mutationFn: async ({ id, ...payload }: { id: string; name?: string; phone?: string; email?: string; address?: string; avatar_url?: string; status?: string; reset_password?: boolean }) => {
-      const res = await fetch(`/api/wali/${id}`, {
+    mutationFn: async ({ id, ...payload }: {
+      id: string; name?: string; phone?: string; email?: string; address?: string;
+      avatar_url?: string; status?: string; reset_password?: boolean;
+    }) => {
+      const res = await fetch(`/api/parents/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, status: payload.status === undefined ? undefined : toApiStatus(payload.status) }),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal mengedit data wali siswa');
-      }
-      return res.json();
+      return readGuardianResponse<{ new_password?: string; email?: string }>(res);
     },
-    onSuccess: (data, variables) => {
-      queryClient.invalidateQueries({ queryKey: WALI_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      if (variables.reset_password) {
-        toast.warning(data?.message || 'Password wali siswa berhasil di-reset!');
-      } else if (variables.status) {
-        toast.info(data?.message || `Status akun wali berhasil diubah menjadi ${variables.status}`);
-      } else {
-        toast.success(data?.message || 'Data wali siswa berhasil diperbarui!');
-      }
+    onSuccess: (_, variables) => {
+      invalidate();
+      if (variables.reset_password) toast.warning('Password wali siswa berhasil di-reset!');
+      else if (variables.status) toast.info(`Status akun wali berhasil diubah menjadi ${variables.status}`);
+      else toast.success('Data wali siswa berhasil diperbarui!');
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Gagal memperbarui data wali siswa!');
-    }
+    onError: (error) => toast.error(error.message),
   });
 }
 
-// Hook for deleting Wali & associated user account with Toast Notifications
 export function useDeleteWaliMutation() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateGuardianQueries();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/wali/${id}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal menghapus data wali siswa');
-      }
-      return res.json();
+      const res = await fetch(`/api/parents/${id}`, { method: 'DELETE' });
+      return readGuardianResponse<{ id: string }>(res);
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: WALI_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.error(data?.message || 'Data wali siswa & akun pengguna berhasil dihapus.');
+    onSuccess: () => {
+      invalidate();
+      toast.success('Data wali siswa berhasil dihapus.');
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Gagal menghapus data wali siswa!');
-    }
+    onError: (error) => toast.error(error.message),
   });
 }
 
-// Hook for bulk deleting Wali by array of IDs
 export function useBulkDeleteWaliMutation() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateGuardianQueries();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const res = await fetch('/api/wali', {
+      const res = await fetch('/api/parents', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids })
+        body: JSON.stringify({ ids }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Gagal menghapus data wali terpilih.');
-      }
-      return data;
+      return readGuardianResponse<{ ids: string[] }>(res);
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: WALI_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.error(data?.message || 'Data wali terpilih berhasil dihapus.');
+    onSuccess: () => {
+      invalidate();
+      toast.success('Data wali terpilih berhasil dihapus.');
     },
-    onError: (err: any) => {
-      toast.error(err.message || 'Gagal menghapus data wali terpilih!');
-    }
+    onError: (error) => toast.error(error.message),
   });
 }
