@@ -10,12 +10,14 @@ Mulai dari baris fitur yang sedang dikerjakan. Ikuti halaman dan hook ke API, la
 | --- | --- | --- |
 | Login dan profil | [login](../app/login/page.tsx), [useAuth](../src/hooks/useAuth.ts), [useAuthStore](../src/stores/useAuthStore.ts) | [API auth](../app/api/auth), `auth.users`, `auth.identities`, `public.users` |
 | Pengguna dan peran | [data pengguna](../app/data-pengguna/page.tsx), [manajemen peran](../app/manajemen-peran/page.tsx), [useAbility](../src/hooks/useAbility.ts) | [API users](../app/api/users), [API roles](../app/api/roles), [Dropdown peran](../app/api/dropdown/roles/route.ts), `users`, `roles`, `permissions`, `role_permissions` |
-| Data siswa, wali, guru, dan staf | [siswa](../app/data-siswa/page.tsx), [wali](../app/data-wali/page.tsx), [guru](../app/data-guru/page.tsx), [staf](../app/data-staff/page.tsx) | [API siswa](../app/api/siswa), [API wali](../app/api/wali), [API guru](../app/api/guru), [API staf](../app/api/staff), `students`, `parents`, `teachers`, `staff` |
+| Data siswa, wali, guru, dan staf | [siswa](../app/data-siswa/page.tsx), [wali](../app/data-wali/page.tsx), [guru](../app/data-guru/page.tsx), [staf](../app/data-staff/page.tsx) | [API siswa](../app/api/students), [API wali](../app/api/wali), [API guru](../app/api/teachers), [API staf](../app/api/staff), `students`, `parents`, `teachers`, `staff` |
 | Jadwal | [jadwal](../app/jadwal/page.tsx), [useJadwalQueries](../src/hooks/queries/useJadwalQueries.ts) | [API jadwal](../app/api/jadwal), `schedules`, `learning_groups`, `learning_group_members` |
 | Kelompok | [kelompok](../app/kelompok/page.tsx) | [API kelompok](../app/api/kelompok), `learning_groups`, `learning_group_members` |
 | Presensi dan jurnal | [presensi](../app/presensi/page.tsx), [usePresensiQueries](../src/hooks/queries/usePresensiQueries.ts) | [`/api/presensi`](../app/api/presensi/route.ts), [`/api/session-logs`](../app/api/session-logs/route.ts), `attendance_records`, `learning_sessions`, `schedules` |
 | Persetujuan evaluasi | [approval](../app/approval/page.tsx), [useApprovalQueries](../src/hooks/queries/useApprovalQueries.ts) | [`GET /api/approval`](../app/api/approval/route.ts), [`PUT /api/presensi/[id]`](../app/api/presensi/%5Bid%5D/route.ts), [`PATCH /api/presensi`](../app/api/presensi/route.ts), `learning_sessions`, `attendance_records`, `teachers` |
-| Honor guru | [penggajian](../app/penggajian/page.tsx), [useGuruQueries](../src/hooks/queries/useGuruQueries.ts) | [detail guru](../app/api/guru/%5Bid%5D/detail/route.ts), [`/api/payroll`](../app/api/payroll/route.ts), `payrolls`, `attendance_records`, `teachers` |
+| Honor guru | [penggajian](../app/penggajian/page.tsx), [useGuruQueries](../src/hooks/queries/useGuruQueries.ts) | [detail guru](../app/api/teachers/%5Bid%5D/detail/route.ts), [`/api/payroll`](../app/api/payroll/route.ts), `payrolls`, `attendance_records`, `teachers` |
+
+Endpoint Approval, Guru, Dropdown, Pengguna, Staf, dan Peran memakai pesan API berbahasa Inggris. Status akun di kontrak API adalah `active` dan `inactive`. Filter kategori akun menerima `owner`, `teacher`, `staff`, dan `guardian`. Data yang tersimpan serta kunci izin RBAC tetap memakai skema saat ini.
 
 ## Daftar Data Pengguna
 
@@ -29,6 +31,10 @@ Perubahan peran dan status serta penghapusan profil aplikasi lewat `/api/users/[
 
 API Manajemen Peran memerlukan sesi aktif, izin `roles:manage`, dan `DATABASE_URL`. Daftar peran dan izin dibaca dari `roles` dan `role_permissions`. `GET /api/roles` menerima `page`, `pageSize`, `search` (nama atau deskripsi), dan pengurutan nama. Respons memuat `meta.pagination`. Peran bawaan disiapkan lewat migrasi SQL. Penyimpanan peran dan izin berjalan dalam satu transaksi. [API roles](../app/api/roles)
 
+## Data Siswa
+
+API Siswa memakai Drizzle dan respons standar. `GET /api/students` menerima `page`, `pageSize`, `search`, dan `status` (`all`, `active`, `inactive`, atau `archived`). Respons memuat `meta.pagination` serta `meta.counts`. Detail tersedia di `/api/students/[id]/detail` dan tarif di `/api/students/[id]/rates`. Label status di UI tetap bahasa Indonesia. Migrasi `36` mengganti nilai enum PostgreSQL menjadi `active` dan `inactive`, serta memperbarui fungsi Kelompok dan sinkronisasi jadwal. Rilis perubahan backend bersama migrasi ini. Desktop memakai tabel berpaginasi dan HP memuat kartu bertahap dengan filter yang sama. Akun Wali hanya melihat siswa yang terhubung melalui `parents.user_id`. Pembuatan siswa dan wali baru berjalan dalam satu transaksi. Tarif tetap memeriksa izin lewat RPC `can_manage_session_honor` dengan sesi pengguna.
+
 ## Data Staf
 
 `GET /api/staff` memakai Drizzle dengan izin `staff:read`. Daftar Data Staf mengirim `page`, `pageSize`, dan `search`, serta memakai `meta.pagination`. Nama peran dibaca dari relasi akun. Perubahan dan reset password memakai izin `staff:create`, `staff:update`, atau `staff:delete` sesuai operasi. Pembuatan dan perubahan staf serta akun terkait memakai transaksi PostgreSQL.
@@ -41,14 +47,14 @@ Form login mengirim email dan kata sandi ke `POST /api/auth/login`. Handler meme
 
 ## Alur presensi sampai honor
 
-1. **Check-in.** `POST /api/presensi` menentukan tanggal dan jam dalam WIB secara default, mencari jadwal aktif siswa pada hari itu dengan guru yang dipilih, lalu mencatat presensi berstatus `CheckIn`. Presensi sesi khusus dapat tersimpan dengan `schedule_id` kosong.
+1. **Check-in.** `POST /api/presensi` menentukan tanggal dan jam dalam WIB secara default, mencari jadwal aktif siswa pada hari itu dengan guru yang dipilih, lalu mencatat presensi berstatus `CheckIn`. Presensi sesi khusus dapat tersimpan dengan `schedule_id` kosong. Form check-in dan pilihan tamu kelompok memakai `GET /api/dropdown/students`, yang mengirim ID, nama, dan jenjang siswa aktif.
 2. **Isi jurnal.** `POST /api/session-logs` menyimpan atau memperbarui jurnal dan mencari presensi terkait jika `attendance_id` belum ada. Jurnal berstatus `PendingApproval`. API juga mencoba memperbarui status presensi yang terhubung. Pengiriman normal mengikuti jam mulai jadwal dan batas hari yang sama dalam WIB. Sesi revisi dan pengguna dengan izin `presensi:bypass_schedule` dapat mengisi jurnal di luar jam dan hari jadwal, termasuk untuk sesi yang lewat.
 3. **Tinjau evaluasi.** `GET /api/approval` menyusun daftar berdasarkan guru yang berada di bawah supervisor, dengan cakupan seluruh guru untuk Pemilik. Aksi setujui, minta revisi, atau tolak dikirim ke `PUT /api/presensi/[id]` sebagai `Valid`, `NeedRevision`, atau `Invalid`. `ManualVerified` adalah status verifikasi manual pada presensi. API dan trigger sama-sama terlibat dalam sinkronisasi presensi dengan jurnal. [Trigger sinkronisasi status](../supabase/migrations/16_add_status_revisi_dan_perlu_revisi.sql)
 4. **Hitung honor.** Pemilik atau staf menambah honor lewat tombol Tarif Privat, baik dari modal Edit di daftar siswa maupun dari Detail Siswa. Tarif khusus guru berlaku jika tersedia untuk tanggal pertemuan. Trigger mencatat nominal honor pada presensi dan menjumlahkan sesi `Valid` atau `ManualVerified` yang sudah memiliki tarif per guru dan bulan. Dashboard, Penggajian, dan Detail Guru memakai rekap `payrolls` yang sama. [Pengaturan tarif](../src/components/organisms/StudentSessionRates.tsx) · [Migrasi honor per siswa](../supabase/migrations/20_student_session_honor.sql)
 
 Daftar Approval Evaluasi memakai `DATABASE_URL` untuk membaca jurnal, presensi, serta data guru dan siswa lewat Drizzle. RPC `list_group_meetings` memakai sesi Supabase pengguna untuk menerapkan akses pertemuan kelompok. Respons daftar memuat ringkasan status di `meta.counts`.
 
-API Guru memakai Drizzle dan format respons standar. Daftar Data Guru meminta `page` dan `pageSize` ke `GET /api/guru` dan memakai `meta.pagination`. Pencarian nama, email, nomor HP, dan subjek diterapkan sebelum pagination. Permintaan daftar, termasuk tanpa parameter halaman, memerlukan `guru:list`. `guru:read` memberi akses detail guru, sedangkan `guru:read_own` membatasi detail ke profil dengan `teachers.user_id` milik akun. Pengajar bawaan mendapat `guru:read_own` melalui migrasi `35`; peran lain yang sudah memiliki `guru:read` mempertahankan akses daftar melalui `guru:list`. Terapkan migrasi sebelum merilis kode ini. Halaman langsung mengarahkan pemilik izin profil sendiri ke detailnya. Dropdown Guru dan Supervisor tersedia untuk akun dengan sesi aktif. Dropdown Guru mengirim ID, nama, subjek, dan status untuk kebutuhan pilihan di formulir. Approval Evaluasi menampilkan filter guru untuk Pemilik. Perubahan guru dan akun terkait diproses dalam satu transaksi. [API Guru](../app/api/guru) · [Dropdown Guru](../app/api/dropdown/guru/route.ts)
+API Guru memakai Drizzle dan format respons standar. Daftar Data Guru meminta `page` dan `pageSize` ke `GET /api/teachers` dan memakai `meta.pagination`. Pencarian nama, email, nomor HP, dan subjek diterapkan sebelum pagination. Permintaan daftar, termasuk tanpa parameter halaman, memerlukan `guru:list`. `guru:read` memberi akses detail guru, sedangkan `guru:read_own` membatasi detail ke profil dengan `teachers.user_id` milik akun. Pengajar bawaan mendapat `guru:read_own` melalui migrasi `35`; peran lain yang sudah memiliki `guru:read` mempertahankan akses daftar melalui `guru:list`. Terapkan migrasi sebelum merilis kode ini. Halaman langsung mengarahkan pemilik izin profil sendiri ke detailnya. Dropdown Guru dan Supervisor tersedia untuk akun dengan sesi aktif. Dropdown Guru mengirim ID, nama, subjek, dan status untuk kebutuhan pilihan di formulir. Approval Evaluasi menampilkan filter guru untuk Pemilik. Perubahan guru dan akun terkait diproses dalam satu transaksi. [API Guru](../app/api/teachers) · [Dropdown Guru](../app/api/dropdown/teachers/route.ts)
 
 ### Pertemuan kelompok
 
@@ -68,7 +74,7 @@ Tabel `schedules` menyimpan kedua kategori jadwal mingguan. Baris `private` menu
 
 `GET /api/kelompok` dan `POST /api/kelompok` memakai `kelompok:read` dan `kelompok:create`. Izin `kelompok:update` mengatur tambah, keluarkan, dan pindahkan siswa lewat `PATCH /api/kelompok/[id]`, serta peserta tambahan untuk satu sesi di Presensi. Perubahan anggota berlaku pada seluruh jadwal kelompok sejak tanggal yang dipilih, termasuk pertemuan yang sudah dibuat dan belum dimulai dan kehadirannya belum dicatat. Izin `kelompok:soft_delete` mengarsipkan kelompok dengan mengisi `learning_groups.archived_at` lewat `DELETE /api/kelompok/[id]` dan menghentikan seluruh jadwal mingguannya mulai besok. [Endpoint kelompok](../app/api/kelompok/route.ts)
 
-Soft delete siswa memakai `is_deleted`, `deleted_at`, dan status `Nonaktif`. Perubahan status siswa juga memicu perubahan status jadwalnya. Untuk pekerjaan yang menyentuh riwayat siswa, cek fallback hard delete pada API lama dan relasi `ON DELETE CASCADE`. [API siswa per ID](../app/api/siswa/%5Bid%5D/route.ts) · [Trigger status jadwal](../supabase/migrations/15_status_enums_and_bidirectional_sync.sql#L495)
+Soft delete siswa memakai `is_deleted`, `deleted_at`, dan status `inactive`. Perubahan status siswa juga memicu perubahan status jadwalnya. Endpoint Siswa mengarsipkan dan memulihkan data melalui kolom ini. [API siswa per ID](../app/api/students/%5Bid%5D/route.ts) · [Trigger status jadwal](../supabase/migrations/15_status_enums_and_bidirectional_sync.sql#L495)
 
 ## Migrasi Supabase
 
@@ -99,6 +105,8 @@ File SQL ada di [supabase/migrations](../supabase/migrations). Baca berurutan se
 | `32` | Memisahkan izin Kelompok dari Jadwal Ngajar dan memeriksa izin keduanya melalui API serta RPC. |
 | `33` | Membuat data kelompok yang dapat dirujuk beberapa jadwal. Setiap jadwal kelompok lama mendapatkan satu kelompok sendiri agar daftar anggota dan pertemuan tersimpan tetap sesuai. |
 | `34` | Memberi Arsipkan Kelompok izin `kelompok:soft_delete` dan memindahkan pemberian izin lama ke izin tersebut. |
+| `35` | Memisahkan izin daftar guru, detail, dan profil sendiri. |
+| `36` | Mengganti label enum status siswa ke bahasa Inggris dan memperbarui fungsi yang menggunakan nilai lama. |
 
 Untuk database baru, uji urutan SQL di proyek Supabase terpisah. Untuk database yang sudah berisi data, cocokkan catatan penerapan dan skema aktual untuk menentukan migrasi terakhir, lalu tinjau hanya migrasi yang belum diterapkan. Menjalankan ulang `01`–`07` dapat menghapus tabel dan data. Jika SQL sebelumnya dijalankan manual dari SQL Editor, catatan migrasi CLI saja bisa tidak lengkap. [Panduan Supabase lama](../supabase/README_SUPABASE.md) masih memakai daftar nama file lama dan berhenti di `09`.
 

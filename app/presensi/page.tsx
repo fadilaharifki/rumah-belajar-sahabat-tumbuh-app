@@ -20,7 +20,7 @@ import {
   type PresensiItem
 } from '@/hooks/queries/usePresensiQueries';
 import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
-import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
+import { useSiswaQuery, useStudentOptionsQuery } from '@/hooks/queries/useSiswaQueries';
 import { useJadwalQuery } from '@/hooks/queries/useJadwalQueries';
 import { toast } from '@/stores/useToastStore';
 import { useAbility } from '@/hooks/useAbility';
@@ -121,7 +121,7 @@ export default function PresensiPage() {
   } = useInfinitePresensiQuery(undefined, 6);
 
   const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'presensi'));
-  const { data: students = [] } = useSiswaQuery();
+  const { data: students = [] } = useSiswaQuery(undefined, undefined, undefined, user?.role === 'parent');
   const { data: allSchedules = [] } = useJadwalQuery();
 
   // Resolved teacher record for current logged-in user
@@ -133,6 +133,20 @@ export default function PresensiPage() {
   // Form State for 1-Click Check-In
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const [checkInCategory, setCheckInCategory] = useState<'private' | 'group'>('private');
+  const {
+    data: checkInStudents = [],
+    isLoading: isStudentOptionsLoading,
+    error: studentOptionsError,
+    refetch: refetchStudentOptions,
+  } = useStudentOptionsQuery(isCheckInOpen && Boolean(user && user.role !== 'parent'));
+  const studentOptionsFeedback = studentOptionsError && (
+    <p role="alert" className="mt-1 text-xs text-rose-700">
+      Pilihan siswa gagal dimuat.{' '}
+      <button type="button" className="underline" onClick={() => void refetchStudentOptions()}>
+        Coba lagi
+      </button>
+    </p>
+  );
   const isGroupCheckIn = checkInCategory === 'group';
   const [ciTeacherId, setCiTeacherId] = useState('');
   const [ciStudentId, setCiStudentId] = useState('');
@@ -199,8 +213,7 @@ export default function PresensiPage() {
   }, [teachers]);
 
   const studentOptions = useMemo(() => {
-    return students
-      .filter((st) => st.status !== 'Nonaktif' && !st.is_deleted)
+    return checkInStudents
       .map((st) => {
         const hasTodaySch = studentsWithTodaySchedule.has(st.id);
         const todaySch = allSchedules.find(
@@ -223,7 +236,7 @@ export default function PresensiPage() {
         if (!a.hasTodaySch && b.hasTodaySch) return 1;
         return a.label.localeCompare(b.label);
       });
-  }, [students, studentsWithTodaySchedule, allSchedules, effectiveTeacherId, currentDayName]);
+  }, [checkInStudents, studentsWithTodaySchedule, allSchedules, effectiveTeacherId, currentDayName]);
 
   // Selected Student Schedule Validation
   const selectedStudentScheduleToday = useMemo(() => {
@@ -771,11 +784,12 @@ export default function PresensiPage() {
                   options={studentOptions}
                   value={ciStudentId}
                   onChange={setCiStudentId}
-                  disabled={isCheckInSaving}
-                  placeholder="-- Cari Siswa Bimbingan --"
+                  disabled={isCheckInSaving || isStudentOptionsLoading || Boolean(studentOptionsError)}
+                  placeholder={isStudentOptionsLoading ? 'Memuat siswa…' : 'Cari siswa bimbingan'}
                   isSearchable
                   isClearable
                 />
+                {studentOptionsFeedback}
               </div>
             )}
           </div>
@@ -790,9 +804,15 @@ export default function PresensiPage() {
                 onRemove={canDeletePresensi && !checkInGroup.paid ? (id) => deletePresensiMutation.mutate(id) : undefined}
               />
               {can('update', 'kelompok') && !checkInGroup.paid && (
-                <AddGroupMeetingGuest key={checkInGroup.id} meeting={checkInGroup} disabled={isCheckInSaving}
-                  students={students.filter((student) => student.status === 'Aktif' && !student.is_deleted)
-                    .map((student) => ({ value: student.id, label: student.name, subLabel: student.grade }))} />
+                <>
+                  <AddGroupMeetingGuest
+                    key={checkInGroup.id}
+                    meeting={checkInGroup}
+                    disabled={isCheckInSaving || isStudentOptionsLoading || Boolean(studentOptionsError)}
+                    students={checkInStudents.map((student) => ({ value: student.id, label: student.name, subLabel: student.grade }))}
+                  />
+                  {studentOptionsFeedback}
+                </>
               )}
             </>
           )}

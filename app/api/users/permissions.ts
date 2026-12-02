@@ -5,7 +5,7 @@ export async function requireUserManagementAccess(): Promise<Response | undefine
   const client = await getSessionClient();
   const { data: auth } = await client?.auth.getUser() ?? {};
   if (!client || !auth?.user) {
-    return apiError('UNAUTHENTICATED', 'Silakan masuk kembali untuk membuka Data Pengguna.');
+    return apiError('UNAUTHENTICATED', 'Sign in again to access user management.');
   }
 
   const { data: profile, error } = await client
@@ -20,6 +20,6 @@ export async function requireUserManagementAccess(): Promise<Response | undefine
     !profile.role_id ||
     !(await checkServerPermission(profile.role_id, 'roles:manage', client))
   ) {
-    return apiError('FORBIDDEN', 'Anda tidak memiliki izin untuk mengelola data pengguna.');
+    return apiError('FORBIDDEN', 'You do not have permission to manage users.');
   }
 }

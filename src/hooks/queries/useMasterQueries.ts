@@ -1,3 +1,4 @@
+import { accountStatusToUi } from '@/lib/account-api-values';
 import type { ApiResponse } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Teacher, Student } from '@/hooks/useMasterData';
@@ -17,7 +18,7 @@ export const useTeachersQuery = () => {
   return useQuery<Teacher[]>({
     queryKey: ['teachers'],
     queryFn: async () => {
-      const res = await fetch('/api/guru');
+      const res = await fetch('/api/teachers');
       const result: ApiResponse<Teacher[]> = await res.json();
       if (!result.success) throw new Error(result.error.message);
       if (!res.ok) throw new Error('Gagal mengambil data guru');
@@ -32,7 +33,7 @@ export const useCreateTeacherMutation = () => {
 
   return useMutation({
     mutationFn: async (newTeacher: Partial<Teacher>) => {
-      const res = await fetch('/api/guru', {
+      const res = await fetch('/api/teachers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newTeacher)
@@ -60,10 +61,13 @@ export const useStudentsQuery = () => {
   return useQuery<Student[]>({
     queryKey: ['students'],
     queryFn: async () => {
-      const res = await fetch('/api/siswa');
+      const res = await fetch('/api/students');
       if (!res.ok) throw new Error('Gagal mengambil data siswa');
       const json = await res.json();
-      return json.data || [];
+      return (json.data as Student[]).map((student) => ({
+        ...student,
+        status: student.status === 'active' ? 'Aktif' : 'Nonaktif',
+      }));
     },
     staleTime: 1000 * 60 * 5
   });
@@ -74,10 +78,14 @@ export const useCreateStudentMutation = () => {
 
   return useMutation({
     mutationFn: async (newStudent: Partial<Student>) => {
-      const res = await fetch('/api/siswa', {
+      const res = await fetch('/api/students', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newStudent)
+        body: JSON.stringify({
+          ...newStudent,
+          status: newStudent.status === 'Aktif' ? 'active'
+            : newStudent.status === 'Nonaktif' ? 'inactive' : newStudent.status,
+        })
       });
       if (!res.ok) throw new Error('Gagal menyimpan data siswa baru');
       return res.json();
@@ -100,7 +108,7 @@ export const useParentsQuery = () => {
       const res = await fetch('/api/wali');
       if (!res.ok) throw new Error('Gagal mengambil data wali siswa');
       const json = await res.json();
-      return json.data || [];
+      return ((json.data ?? []) as Teacher[]).map((teacher) => ({ ...teacher, status: accountStatusToUi(teacher.status) }));
     },
     staleTime: 1000 * 60 * 5
   });

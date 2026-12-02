@@ -1,3 +1,4 @@
+import { accountStatusToUi, toApiStatus, toStoredCategory } from '@/lib/account-api-values';
 import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -39,8 +40,9 @@ export function useGuruOptionsQuery(enabled: boolean) {
     queryKey: [...guruOptionsKey, user?.id, user?.role_id],
     enabled: enabled && Boolean(user?.id),
     queryFn: async () => {
-      const res = await fetch('/api/dropdown/guru');
-      return (await readGuruResponse<GuruOption[]>(res, 'Gagal mengambil pilihan guru.')).data;
+      const res = await fetch('/api/dropdown/teachers');
+      const { data } = await readGuruResponse<GuruOption[]>(res, 'Gagal mengambil pilihan guru.');
+      return data.map((teacher) => ({ ...teacher, status: accountStatusToUi(teacher.status) }));
     },
   });
 }
@@ -52,7 +54,8 @@ export function useSupervisorOptionsQuery(enabled: boolean) {
     enabled: enabled && Boolean(user?.id),
     queryFn: async () => {
       const res = await fetch('/api/dropdown/supervisor');
-      return (await readGuruResponse<{ id: string; name: string; category: string }[]>(res, 'Gagal mengambil pilihan supervisor.')).data;
+      const { data } = await readGuruResponse<{ id: string; name: string; category: string }[]>(res, 'Gagal mengambil pilihan supervisor.');
+      return data.map((option) => ({ ...option, category: toStoredCategory(option.category) ?? option.category }));
     },
   });
 }
@@ -69,8 +72,9 @@ export function useGuruQuery(sortBy?: string, sortOrder?: 'asc' | 'desc', enable
       if (sortOrder) params.append('sort_order', sortOrder);
       const queryStr = params.toString() ? `?${params.toString()}` : '';
 
-      const res = await fetch(`/api/guru${queryStr}`);
-      return (await readGuruResponse<TeacherItem[]>(res, 'Gagal mengambil data guru.')).data;
+      const res = await fetch(`/api/teachers${queryStr}`);
+      const { data } = await readGuruResponse<TeacherItem[]>(res, 'Gagal mengambil data guru.');
+      return data.map((teacher) => ({ ...teacher, status: accountStatusToUi(teacher.status) }));
     },
     staleTime: 0,
     refetchOnMount: true
@@ -95,10 +99,13 @@ export function useGuruListQuery({ page, pageSize, search, sortBy, sortOrder, en
     queryKey: [...GURU_QUERY_KEY, 'list', user?.id, user?.role_id, params.toString()],
     enabled: enabled && Boolean(user?.id),
     queryFn: async () => {
-      const response = await fetch(`/api/guru?${params}`);
+      const response = await fetch(`/api/teachers?${params}`);
       const result = await readGuruResponse<TeacherItem[], { pagination: Pagination }>(response, 'Gagal mengambil data guru.');
       if (!result.meta?.pagination) throw new Error('Metadata daftar guru tidak tersedia.');
-      return { teachers: result.data, pagination: result.meta.pagination };
+      return {
+        teachers: result.data.map((teacher) => ({ ...teacher, status: accountStatusToUi(teacher.status) })),
+        pagination: result.meta.pagination,
+      };
     },
   });
 }
@@ -106,7 +113,7 @@ export function useGuruListQuery({ page, pageSize, search, sortBy, sortOrder, en
 type GuruDetail = {
   teacher: Pick<TeacherItem, 'id' | 'name' | 'email' | 'phone' | 'session_rate' | 'photo_url' | 'avatar_url' | 'subjects' | 'status'>;
   attendance: { id: string; date: string; status: string }[];
-  schedules: { id: string; day_of_week: number }[];
+  schedules: { id: string; day_of_week: number; status: string }[];
   students: { id: string; name: string }[];
   honor_entries: { id: string; date: string; status: string; honor_amount?: number | null }[];
   payroll: {
@@ -125,8 +132,14 @@ export function useGuruDetailQuery(id: string, month: string) {
   return useQuery({
     queryKey: ['guru-detail', user?.id, user?.role_id, id, month],
     queryFn: async () => {
-      const res = await fetch(`/api/guru/${id}/detail?month=${month}`);
-      return (await readGuruResponse<GuruDetail>(res, 'Gagal mengambil detail guru.')).data;
+      const res = await fetch(`/api/teachers/${id}/detail?month=${month}`);
+      const { data } = await readGuruResponse<GuruDetail>(res, 'Gagal mengambil detail guru.');
+      return {
+        ...data,
+        teacher: { ...data.teacher, status: accountStatusToUi(data.teacher.status) },
+        schedules: data.schedules.map((schedule) => ({ ...schedule, status: accountStatusToUi(schedule.status) })),
+        payroll: data.payroll && { ...data.payroll, status: data.payroll.status === 'paid' ? 'Lunas' : data.payroll.status },
+      };
     },
     enabled: Boolean(id),
     staleTime: 0,
@@ -197,7 +210,7 @@ export function useCreateGuruMutation() {
       subjects?: string[];
       supervisor_id?: string | null;
     }) => {
-      const res = await fetch('/api/guru', {
+      const res = await fetch('/api/teachers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newGuru)
@@ -238,10 +251,10 @@ export function useUpdateGuruMutation() {
       status?: string;
       reset_password?: boolean;
     }) => {
-      const res = await fetch(`/api/guru/${id}`, {
+      const res = await fetch(`/api/teachers/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, status: payload.status === undefined ? undefined : toApiStatus(payload.status) })
       });
       return readGuruResponse<TeacherItem & { generated_password?: string; new_password?: string }>(res, 'Gagal memperbarui data guru.');
     },
@@ -271,7 +284,7 @@ export function useDeleteGuruMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/guru/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/teachers/${id}`, { method: 'DELETE' });
       return readGuruResponse<TeacherItem & { generated_password?: string; new_password?: string }>(res, 'Gagal menghapus data guru.');
     },
     onSuccess: () => {
@@ -293,7 +306,7 @@ export function useBulkDeleteGuruMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const res = await fetch('/api/guru', {
+      const res = await fetch('/api/teachers', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids })

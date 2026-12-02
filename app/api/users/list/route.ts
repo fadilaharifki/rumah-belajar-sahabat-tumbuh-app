@@ -1,3 +1,4 @@
+import { toApiCategory, toApiStatus, toStoredCategory } from '@/lib/account-api-values';
 import { sql } from 'drizzle-orm';
 import { apiError, apiPaginated, handleApiError, readPagination } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const pagination = readPagination(params);
   if (!pagination) {
-    return apiError('VALIDATION_ERROR', 'page harus berupa bilangan bulat positif dan pageSize harus antara 1 dan 100.');
+    return apiError('VALIDATION_ERROR', 'page must be a positive integer and pageSize must be between 1 and 100.');
   }
   const { page, pageSize, offset } = pagination;
   const search = params.get('search')?.trim() ?? '';
@@ -50,16 +51,20 @@ export async function GET(request: Request) {
   const invalidRoleId = roleId && roleId !== 'all' && !isRoleId(roleId);
 
   try {
+    const category = params.get('category');
+    const storedCategory = toStoredCategory(category);
+    if (category && category !== 'all' && !storedCategory) return apiError('VALIDATION_ERROR', 'Invalid user category.');
+
     if (!process.env.DATABASE_URL) {
       if (invalidRoleId) {
-        return apiError('VALIDATION_ERROR', 'ID peran tidak valid.');
+        return apiError('VALIDATION_ERROR', 'Invalid role ID.');
       }
       const response = await getLegacyUsers(request);
       const { data, source, error } = await response.json();
       if (!response.ok || error) {
         return handleApiError(error, {
           context: 'GET /api/users/list (fallback)',
-          message: 'Gagal mengambil daftar pengguna.',
+          message: 'Failed to load users.',
         });
       }
       const needle = search.toLowerCase();
@@ -72,12 +77,11 @@ export async function GET(request: Request) {
     const denied = await requireUserManagementAccess();
     if (denied) return denied;
 
-    const category = params.get('category');
     const filters = [];
-    if (category && category !== 'all') filters.push(sql`u.category = ${category}`);
+    if (storedCategory) filters.push(sql`u.category = ${storedCategory}`);
     if (roleId && roleId !== 'all') {
       if (invalidRoleId) {
-        return apiError('VALIDATION_ERROR', 'ID peran tidak valid.');
+        return apiError('VALIDATION_ERROR', 'Invalid role ID.');
       }
       filters.push(sql`u.role_id = ${roleId}::uuid`);
     }
@@ -103,7 +107,7 @@ export async function GET(request: Request) {
           end,
           nullif(u.full_name, ''),
           nullif(split_part(u.email, '@', 1), ''),
-          'Pengguna'
+          'User'
         ) as full_name
       ) display
       ${where}
@@ -120,7 +124,7 @@ export async function GET(request: Request) {
           coalesce(u.avatar_url, '') as avatar_url,
           coalesce(nullif(u.category, ''), 'Pengguna') as category,
           u.role_id,
-          coalesce(r.name, nullif(u.category, ''), 'Pengguna System') as role_name,
+          coalesce(r.name, nullif(u.category, ''), 'System user') as role_name,
           coalesce(nullif(u.status::text, ''), 'Aktif') as status,
           u.created_at
         ${from}
@@ -130,12 +134,13 @@ export async function GET(request: Request) {
       return { data: Array.from(data), total: count.total };
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 
-    return apiPaginated(data, { page, pageSize, total }, { source: 'drizzle' });
+    return apiPaginated(data.map((row) => ({ ...row, category: toApiCategory(row.category), status: toApiStatus(row.status) })), { page, pageSize, total }, { source: 'drizzle' });
   } catch (error) {
     return handleApiError(error, {
       context: 'GET /api/users/list',
-      message: 'Gagal mengambil daftar pengguna.',
+      message: 'Failed to load users.',
       database: true,
+      databaseMessage: 'The database is temporarily unavailable. Try again shortly.',
     });
   }
 }

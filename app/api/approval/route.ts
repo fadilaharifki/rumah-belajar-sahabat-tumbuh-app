@@ -118,16 +118,16 @@ export async function GET(request: Request) {
     const teacherIdFilter = searchParams.get('teacher_id');
     const supervisorIdFilter = searchParams.get('supervisor_id');
     if (month && month !== 'all' && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.startsWith('0000'))) {
-      return apiError('VALIDATION_ERROR', 'Pilih periode yang valid.');
+      return apiError('VALIDATION_ERROR', 'Select a valid period.');
     }
     if ([teacherIdFilter, supervisorIdFilter].some((id) => id && id !== 'all' && !uuidPattern.test(id))) {
-      return apiError('VALIDATION_ERROR', 'ID guru atau supervisor tidak valid.');
+      return apiError('VALIDATION_ERROR', 'Invalid teacher or supervisor ID.');
     }
 
     const client = await getSessionClient();
     const { data: auth } = await client?.auth.getUser() ?? {};
     if (!client || !auth?.user) {
-      return apiError('UNAUTHENTICATED', 'Silakan masuk kembali untuk membuka Approval Evaluasi.');
+      return apiError('UNAUTHENTICATED', 'Sign in again to access evaluation approvals.');
     }
 
     const { data: userRecord, error: profileError } = await client.from('users')
@@ -136,17 +136,17 @@ export async function GET(request: Request) {
       .maybeSingle();
     if (profileError) throw profileError;
     if (!userRecord || userRecord.status !== 'Aktif') {
-      return apiError('FORBIDDEN', 'Akun aktif diperlukan untuk membuka Approval Evaluasi.');
+      return apiError('FORBIDDEN', 'An active account is required to access evaluation approvals.');
     }
 
     const isOwner = userRecord.category === 'Pemilik' ||
       userRecord.role_id === '11111111-1111-1111-1111-000000000001';
     if (!isOwner && !(userRecord.role_id && await checkServerPermission(userRecord.role_id, 'presensi:approve', client))) {
-      return apiError('FORBIDDEN', 'Anda tidak memiliki izin untuk membuka Approval Evaluasi.');
+      return apiError('FORBIDDEN', 'You do not have permission to access evaluation approvals.');
     }
 
     if (!process.env.DATABASE_URL) {
-      return apiError('DATABASE_UNAVAILABLE', 'Koneksi database belum tersedia.');
+      return apiError('DATABASE_UNAVAILABLE', 'The database connection is not configured.');
     }
 
     const db = getDatabase();
@@ -287,8 +287,8 @@ export async function GET(request: Request) {
       .map((att) => {
         const teacher = teacherMap.get(att.teacher_id);
         const log = logMap.get(att.id);
-        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Guru Senior') : 'Pemilik Utama';
-        const approverName = att.approved_by ? (usersMap.get(att.approved_by) || 'Atasan') : null;
+        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Senior Teacher') : 'Owner';
+        const approverName = att.approved_by ? (usersMap.get(att.approved_by) || 'Supervisor') : null;
 
         return {
           kind: 'journal' as const,
@@ -309,7 +309,7 @@ export async function GET(request: Request) {
 
           teacher: {
             id: teacher?.id || att.teacher_id,
-            name: teacher?.name || 'Guru Pengajar',
+            name: teacher?.name || 'Teacher',
             photo_url: teacher?.photo_url || '',
             phone: teacher?.phone || '',
             session_rate: teacher?.session_rate || 20000,
@@ -319,8 +319,8 @@ export async function GET(request: Request) {
 
           student: {
             id: att.students?.id || att.student_id,
-            name: att.students?.name || 'Siswa Bimbingan',
-            grade: att.students?.grade || 'SD',
+            name: att.students?.name || 'Student',
+            grade: att.students?.grade || 'Elementary',
             avatar_url: att.students?.avatar_url || ''
           },
 
@@ -343,8 +343,8 @@ export async function GET(request: Request) {
       .filter(hasEvaluation)
       .map((log) => {
         const teacher = teacherMap.get(log.teacher_id);
-        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Guru Senior') : 'Pemilik Utama';
-        const approverName = log.approver_id ? (usersMap.get(log.approver_id) || 'Atasan') : null;
+        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Senior Teacher') : 'Owner';
+        const approverName = log.approver_id ? (usersMap.get(log.approver_id) || 'Supervisor') : null;
 
         return {
           kind: 'journal' as const,
@@ -363,7 +363,7 @@ export async function GET(request: Request) {
 
           teacher: {
             id: teacher?.id || log.teacher_id,
-            name: teacher?.name || 'Guru Pengajar',
+            name: teacher?.name || 'Teacher',
             photo_url: teacher?.photo_url || '',
             phone: teacher?.phone || '',
             session_rate: teacher?.session_rate || log.session_fee || 20000,
@@ -373,8 +373,8 @@ export async function GET(request: Request) {
 
           student: {
             id: log.students?.id || log.student_id,
-            name: log.students?.name || 'Siswa Bimbingan',
-            grade: log.students?.grade || 'SD',
+            name: log.students?.name || 'Student',
+            grade: log.students?.grade || 'Elementary',
             avatar_url: log.students?.avatar_url || ''
           },
 
@@ -463,14 +463,15 @@ export async function GET(request: Request) {
         },
         supervisees: isOwner ? undefined : allowedTeacherIds,
         message: !isOwner && !allowedTeacherIds.length && !groupItems.length
-          ? 'Belum ada sesi yang dapat ditinjau untuk periode ini.' : undefined
+          ? 'There are no sessions to review for this period.' : undefined
       }
     });
   } catch (error) {
     return handleApiError(error, {
       context: 'GET /api/approval',
-      message: 'Gagal memuat data persetujuan evaluasi.',
+      message: 'Failed to load evaluation approvals.',
       database: true,
+      databaseMessage: 'The database is temporarily unavailable. Try again shortly.',
     });
   }
 }

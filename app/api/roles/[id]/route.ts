@@ -8,8 +8,8 @@ const ownerRoleId = '11111111-1111-1111-1111-000000000001';
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function validateEditableRole(id: string) {
-  if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'ID peran tidak valid.');
-  if (id === ownerRoleId) return apiError('FORBIDDEN', 'Peran Pemilik dilindungi.');
+  if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid role ID.');
+  if (id === ownerRoleId) return apiError('FORBIDDEN', 'The owner role is protected.');
 }
 
 export async function PUT(request: Request, { params }: RouteContext) {
@@ -25,14 +25,14 @@ export async function PUT(request: Request, { params }: RouteContext) {
     if (name !== undefined) updates.push(sql`name = ${name}`);
     if (description !== undefined) updates.push(sql`description = ${description}`);
     if (!updates.length && permissions === undefined) {
-      return apiError('VALIDATION_ERROR', 'Tidak ada perubahan peran.');
+      return apiError('VALIDATION_ERROR', 'No role changes were provided.');
     }
 
     return getDatabase().transaction(async (tx) => {
       const [role] = await tx.execute(sql`select id from public.roles where id = ${id} for update`);
-      if (!role) return apiError('NOT_FOUND', 'Peran tidak ditemukan.');
+      if (!role) return apiError('NOT_FOUND', 'Role not found.');
       if (permissions && !(await permissionsExist(tx, permissions))) {
-        return apiError('VALIDATION_ERROR', 'Salah satu izin peran tidak terdaftar.');
+        return apiError('VALIDATION_ERROR', 'One or more permissions are not registered.');
       }
 
       if (updates.length) {
@@ -56,7 +56,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     const [role] = await getDatabase().execute<{ id: string }>(sql`
       delete from public.roles where id = ${id} returning id
     `);
-    if (!role) return apiError('NOT_FOUND', 'Peran tidak ditemukan.');
+    if (!role) return apiError('NOT_FOUND', 'Role not found.');
     return apiSuccess(role);
   });
 }

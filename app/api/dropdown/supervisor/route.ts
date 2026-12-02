@@ -1,7 +1,8 @@
+import { toApiCategory } from '@/lib/account-api-values';
 import { sql } from 'drizzle-orm';
 import { apiSuccess } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
-import { runGuruRequest } from '../../guru/shared';
+import { runGuruRequest } from '../../teachers/shared';
 
 export async function GET() {
   return runGuruRequest('GET /api/dropdown/supervisor', async () => {
@@ -11,6 +12,6 @@ export async function GET() {
       where category in ('Pemilik', 'Staff', 'Guru')
       order by full_name, id
     `);
-    return apiSuccess(Array.from(rows));
+    return apiSuccess(rows.map((row) => ({ ...row, category: toApiCategory(row.category) })));
   });
 }

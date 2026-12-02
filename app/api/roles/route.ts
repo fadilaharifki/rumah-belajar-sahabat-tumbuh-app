@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const pagination = readPagination(params);
     if (!pagination) {
-      return apiError('VALIDATION_ERROR', 'page harus berupa bilangan bulat positif dan pageSize harus antara 1 dan 100.');
+      return apiError('VALIDATION_ERROR', 'page must be a positive integer and pageSize must be between 1 and 100.');
     }
     const { page, pageSize, offset } = pagination;
     const search = params.get('search')?.trim();
@@ -54,11 +54,11 @@ export async function POST(request: Request) {
     const input = await readRoleInput(request);
     if (input instanceof Response) return input;
     const { name, description, permissions = [] } = input;
-    if (!name) return apiError('VALIDATION_ERROR', 'Nama peran wajib diisi.');
+    if (!name) return apiError('VALIDATION_ERROR', 'A role name is required.');
 
     return getDatabase().transaction(async (tx) => {
       if (!(await permissionsExist(tx, permissions))) {
-        return apiError('VALIDATION_ERROR', 'Salah satu izin peran tidak terdaftar.');
+        return apiError('VALIDATION_ERROR', 'One or more permissions are not registered.');
       }
 
       const [role] = await tx.execute<Omit<Role, 'permissions'>>(sql`

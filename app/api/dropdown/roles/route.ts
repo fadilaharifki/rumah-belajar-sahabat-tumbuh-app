@@ -25,8 +25,9 @@ export async function GET() {
   } catch (error) {
     return handleApiError(error, {
       context: 'GET /api/dropdown/roles',
-      message: 'Gagal mengambil pilihan peran.',
+      message: 'Failed to load role options.',
       database: true,
+      databaseMessage: 'The database is temporarily unavailable. Try again shortly.',
     });
   }
 }

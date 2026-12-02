@@ -17,14 +17,16 @@ export async function runRoleRequest(context: string, action: () => Promise<Resp
     const denied = await requireUserManagementAccess();
     if (denied) return denied;
     if (!process.env.DATABASE_URL) {
-      return apiError('DATABASE_UNAVAILABLE', 'Koneksi database belum tersedia.');
+      return apiError('DATABASE_UNAVAILABLE', 'The database connection is not configured.');
     }
     return await action();
   } catch (error) {
     return handleApiError(error, {
       context,
+      message: 'The roles request could not be completed.',
       database: true,
-      conflictMessage: 'Perubahan peran berbenturan dengan data yang ada.',
+      databaseMessage: 'The database is temporarily unavailable. Try again shortly.',
+      conflictMessage: 'The role change conflicts with existing data.',
     });
   }
 }
@@ -32,21 +34,21 @@ export async function runRoleRequest(context: string, action: () => Promise<Resp
 export async function readRoleInput(request: Request) {
   const body: unknown = await request.json().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return apiError('VALIDATION_ERROR', 'Isi request harus berupa objek JSON.');
+    return apiError('VALIDATION_ERROR', 'The request body must be a JSON object.');
   }
 
   const { name, description, permissions } = body as Record<string, unknown>;
   if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) {
-    return apiError('VALIDATION_ERROR', 'Nama peran wajib diisi dan maksimal 100 karakter.');
+    return apiError('VALIDATION_ERROR', 'A role name of up to 100 characters is required.');
   }
   if (description !== undefined && description !== null && typeof description !== 'string') {
-    return apiError('VALIDATION_ERROR', 'Deskripsi peran tidak valid.');
+    return apiError('VALIDATION_ERROR', 'Invalid role description.');
   }
   if (permissions !== undefined && (
     !Array.isArray(permissions) ||
     permissions.some((key) => typeof key !== 'string' || !key.trim() || key.length > 100)
   )) {
-    return apiError('VALIDATION_ERROR', 'Daftar izin peran tidak valid.');
+    return apiError('VALIDATION_ERROR', 'Invalid permission list.');
   }
 
   return {

@@ -16,8 +16,9 @@ export interface WaliItem {
 export const WALI_QUERY_KEY = ['wali'];
 
 // Hook for fetching all Wali (Parents) with BE sorting support
-export function useWaliQuery(sortBy?: string, sortOrder?: 'asc' | 'desc') {
+export function useWaliQuery(sortBy?: string, sortOrder?: 'asc' | 'desc', enabled = true) {
   return useQuery<WaliItem[]>({
+    enabled,
     queryKey: ['wali', sortBy || '', sortOrder || ''],
     queryFn: async () => {
       const params = new URLSearchParams();

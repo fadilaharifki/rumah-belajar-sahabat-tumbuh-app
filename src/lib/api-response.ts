@@ -71,11 +71,13 @@ export function handleApiError(error: unknown, {
   context,
   message = 'Terjadi kesalahan pada server.',
   database = false,
+  databaseMessage = 'Database sedang tidak tersedia. Coba lagi sebentar.',
   conflictMessage,
 }: {
   context: string;
   message?: string;
   database?: boolean;
+  databaseMessage?: string;
   conflictMessage?: string;
 }) {
   const codes: string[] = [];
@@ -92,7 +94,7 @@ export function handleApiError(error: unknown, {
   console.error(context, { codes });
 
   if (database && codes.some((code) => connectionErrorCodes.has(code))) {
-    return apiError('DATABASE_UNAVAILABLE', 'Database sedang tidak tersedia. Coba lagi sebentar.');
+    return apiError('DATABASE_UNAVAILABLE', databaseMessage);
   }
   if (conflictMessage && codes.some((code) => code === '23505' || code === '23503')) {
     return apiError('CONFLICT', conflictMessage);

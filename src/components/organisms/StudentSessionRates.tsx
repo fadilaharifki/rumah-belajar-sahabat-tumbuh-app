@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
+import type { ApiResponse } from '@/lib/api-response';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { Button } from '@/components/atoms/Button';
 import { Card } from '@/components/atoms/Card';
 import { CurrencyInput } from '@/components/atoms/CurrencyInput';
@@ -28,10 +30,11 @@ class RateRequestError extends Error {
 
 export function StudentSessionRates({ studentId }: { studentId: string }) {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
   const { data: teachers = [] } = useGuruOptionsQuery(true);
   const logout = useLogoutMutation();
-  const queryKey = ['student-session-rates', studentId];
-  const endpoint = `/api/siswa/${studentId}/tarif`;
+  const queryKey = ['student-session-rates', studentId, user?.id, user?.role_id];
+  const endpoint = `/api/students/${studentId}/rates`;
   const [teacher, setTeacher] = useState('default');
   const [effectiveDate, setEffectiveDate] = useState(
     () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
@@ -43,8 +46,9 @@ export function StudentSessionRates({ studentId }: { studentId: string }) {
     queryKey,
     queryFn: async () => {
       const response = await fetch(endpoint);
-      const result = await response.json();
-      if (!response.ok) throw new RateRequestError(result.error, response.status);
+      const result: ApiResponse<StudentSessionRate[]> = await response.json();
+      if (!result.success) throw new RateRequestError(result.error.message, response.status);
+      if (!response.ok) throw new RateRequestError('Permintaan tarif siswa gagal.', response.status);
       return result.data;
     },
     retry: false
@@ -61,8 +65,9 @@ export function StudentSessionRates({ studentId }: { studentId: string }) {
           honor_amount: Number(honor)
         })
       });
-      const result = await response.json();
-      if (!response.ok) throw new RateRequestError(result.error, response.status);
+      const result: ApiResponse<{ id: string }> = await response.json();
+      if (!result.success) throw new RateRequestError(result.error.message, response.status);
+      if (!response.ok) throw new RateRequestError('Permintaan tarif siswa gagal.', response.status);
     },
     onSuccess: () => {
       setHonor('');

@@ -1,3 +1,4 @@
+import { toApiStatus } from '@/lib/account-api-values';
 import { sql } from 'drizzle-orm';
 import { apiError, apiSuccess } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
@@ -26,21 +27,21 @@ interface GroupMeetingHonor {
   students: { attendance_id: string | null }[];
 }
 
-// GET /api/guru/[id]/detail?month=YYYY-MM - Fetch teacher attendance, schedules, assigned students, & payroll details
+// GET /api/teachers/[id]/detail?month=YYYY-MM - Fetch teacher attendance, schedules, assigned students, & payroll details
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  return runGuruRequest('GET /api/guru/[id]/detail', async ({ client, profile, can }) => {
+  return runGuruRequest('GET /api/teachers/[id]/detail', async ({ client, profile, can }) => {
     const canReadAll = await can('guru:read');
     if (!canReadAll && !(await can('guru:read_own'))) {
-      return apiError('FORBIDDEN', 'Anda tidak memiliki izin untuk melihat detail guru.');
+      return apiError('FORBIDDEN', 'You do not have permission to view teacher details.');
     }
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const month = searchParams.get('month') || new Date().toISOString().slice(0, 7);
     if (!uuidPattern.test(id) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.startsWith('0000')) {
-      return apiError('VALIDATION_ERROR', 'ID guru atau periode tidak valid.');
+      return apiError('VALIDATION_ERROR', 'Invalid teacher ID or period.');
     }
 
     const db = getDatabase();
@@ -50,8 +51,8 @@ export async function GET(
     `);
     if (!teacherRow) {
       return canReadAll
-        ? apiError('NOT_FOUND', 'Guru tidak ditemukan.')
-        : apiError('FORBIDDEN', 'Anda hanya dapat membuka profil guru sendiri.');
+        ? apiError('NOT_FOUND', 'Teacher not found.')
+        : apiError('FORBIDDEN', 'You can only view your own teacher profile.');
     }
     const teacher = teacherRow.record;
 
@@ -87,7 +88,7 @@ export async function GET(
     const attendanceList = attendanceData.map((att) => ({
       id: att.id,
       date: att.date,
-      student_name: att.students?.name || 'Siswa Bimbingan',
+      student_name: att.students?.name || 'Student',
       check_in: att.check_in,
       check_out: att.check_out || '-',
       duration_minutes: att.duration_minutes || 60,
@@ -105,7 +106,7 @@ export async function GET(
     const activeSchedulesData = schedulesData.filter((sch) => {
       if (sch.students) {
         if (sch.students.is_deleted || sch.students.deleted_at) return false;
-        if (sch.students.status === 'Nonaktif') return false;
+        if (sch.students.status === 'inactive') return false;
       }
       return true;
     });
@@ -116,21 +117,21 @@ export async function GET(
       teacher_name: teacher.name,
       teacher_photo: teacher.photo_url || teacher.users?.avatar_url || '',
       student_id: sch.student_id,
-      student_name: sch.students?.name || 'Siswa Bimbingan',
-      student_grade: sch.students?.grade || 'SD',
+      student_name: sch.students?.name || 'Student',
+      student_grade: sch.students?.grade || 'Elementary',
       student_avatar: sch.students?.avatar_url || '',
       day_of_week: sch.day_of_week,
       start_time: sch.start_time ? sch.start_time.substring(0, 5) : '14:00',
       end_time: sch.end_time ? sch.end_time.substring(0, 5) : '15:00',
-      room: sch.room || 'Ruang Utama',
-      status: sch.status || 'Aktif'
+      room: sch.room || 'Main room',
+      status: toApiStatus(sch.status)
     }));
 
     let assignedStudents = activeSchedulesData.map((sch) => ({
       id: sch.students?.id || sch.id,
-      name: sch.students?.name || 'Siswa Bimbingan',
-      grade: sch.students?.grade || 'SD',
-      parent_name: sch.students?.parents?.name || 'Orang Tua / Wali',
+      name: sch.students?.name || 'Student',
+      grade: sch.students?.grade || 'Elementary',
+      parent_name: sch.students?.parents?.name || 'Parent or guardian',
       parent_phone: sch.students?.parents?.phone || '-',
       notes: sch.students?.notes || '',
       avatar_url: sch.students?.avatar_url || ''
@@ -141,7 +142,7 @@ export async function GET(
       const allStudents = await db.execute<{ record: Student }>(sql`
         select ${studentRecord} as record
         from public.students s left join public.parents p on p.id = s.parent_id
-        where s.deleted_at is null and not s.is_deleted and s.status = 'Aktif'
+        where s.deleted_at is null and not s.is_deleted and s.status = 'active'
         order by s.name, s.id limit 10
       `);
 
@@ -149,7 +150,7 @@ export async function GET(
         id: std.id,
         name: std.name,
         grade: std.grade,
-        parent_name: std.parents?.name || 'Orang Tua / Wali',
+        parent_name: std.parents?.name || 'Parent or guardian',
         parent_phone: std.parents?.phone || '-',
         notes: std.notes || '',
         avatar_url: std.avatar_url || ''
@@ -181,14 +182,14 @@ export async function GET(
         photo_url: teacher.photo_url || teacher.users?.avatar_url || '',
         avatar_url: teacher.photo_url || teacher.users?.avatar_url || '',
         subjects: teacher.subjects || defaultSubjects,
-        status: teacher.users?.status || teacher.status || 'Aktif'
+        status: toApiStatus(teacher.users?.status || teacher.status)
       },
       attendance: monthAttendance,
       honor_entries: honorEntries,
       schedules: formattedSchedules,
       all_attendance: attendanceList,
       students: assignedStudents,
-      payroll: payrollData,
+      payroll: payrollData && { ...payrollData, status: payrollData.status === 'Lunas' ? 'paid' : payrollData.status },
     });
   });
 }

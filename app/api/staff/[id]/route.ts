@@ -1,3 +1,4 @@
+import { toApiStatus } from '@/lib/account-api-values';
 import { sql, type SQL } from 'drizzle-orm';
 import { apiError, apiSuccess } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
@@ -10,7 +11,7 @@ type Staff = { id: string; user_id: string | null; email: string; name: string }
 export async function PUT(request: Request, { params }: Context) {
   return runStaffRequest('PUT /api/staff/[id]', 'staff:update', async () => {
     const { id } = await params;
-    if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'ID staf tidak valid.');
+    if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid staff ID.');
     const input = await readStaffInput(request);
     if (input instanceof Response) return input;
     const { name, email, phone, avatarUrl, roleTitle, status, resetPassword } = input;
@@ -19,7 +20,7 @@ export async function PUT(request: Request, { params }: Context) {
       const [staff] = await tx.execute<Staff>(sql`
         select id, user_id, email, name from public.staff where id = ${id} for update
       `);
-      if (!staff) return apiError('NOT_FOUND', 'Staf tidak ditemukan.');
+      if (!staff) return apiError('NOT_FOUND', 'Staff member not found.');
       if (resetPassword) {
         const password = await resetStaffPassword(tx, staff.email);
         return apiSuccess({ new_password: password, email: staff.email, name: staff.name });
@@ -51,7 +52,7 @@ export async function PUT(request: Request, { params }: Context) {
         staffUpdates.push(sql`status = ${status}`);
         userUpdates.push(sql`status = ${status}`);
       }
-      if (!staffUpdates.length) return apiError('VALIDATION_ERROR', 'Tidak ada perubahan data staf.');
+      if (!staffUpdates.length) return apiError('VALIDATION_ERROR', 'No staff changes were provided.');
 
       if (userUpdates.length) {
         const [linked] = await tx.execute<{ id: string }>(sql`
@@ -69,9 +70,9 @@ export async function PUT(request: Request, { params }: Context) {
         const [result] = await tx.execute<{ synced: boolean }>(sql`
           select public.sync_user_email(${staff.email}, ${targetEmail}, ${name || staff.name}) as synced
         `);
-        if (!result?.synced) throw new Error('Sinkronisasi email Supabase gagal.');
+        if (!result?.synced) throw new Error('Failed to synchronize the Supabase email address.');
       }
-      return apiSuccess(updated);
+      return apiSuccess({ ...updated, status: toApiStatus(updated.status) });
     });
   });
 }
@@ -79,8 +80,8 @@ export async function PUT(request: Request, { params }: Context) {
 export async function DELETE(_request: Request, { params }: Context) {
   return runStaffRequest('DELETE /api/staff/[id]', 'staff:delete', async () => {
     const { id } = await params;
-    if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'ID staf tidak valid.');
+    if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid staff ID.');
     const [deleted] = await deleteStaff([id]);
-    return deleted ? apiSuccess(deleted) : apiError('NOT_FOUND', 'Staf tidak ditemukan.');
+    return deleted ? apiSuccess(deleted) : apiError('NOT_FOUND', 'Staff member not found.');
   });
 }

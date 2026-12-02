@@ -1,3 +1,4 @@
+import { toStoredStatus } from '@/lib/account-api-values';
 import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { apiError, handleApiError } from '@/lib/api-response';
@@ -13,13 +14,13 @@ export async function getGuruAccess() {
   const client = await getSessionClient();
   const { data: auth } = await client?.auth.getUser() ?? {};
   if (!client || !auth?.user) {
-    return apiError('UNAUTHENTICATED', 'Silakan masuk kembali untuk mengakses data guru.');
+    return apiError('UNAUTHENTICATED', 'Sign in again to access teacher data.');
   }
   const { data: profile, error } = await client.from('users')
     .select('id, role_id, status, category')
     .eq('auth_user_id', auth.user.id).maybeSingle();
   if (error) throw error;
-  if (profile?.status !== 'Aktif') return apiError('FORBIDDEN', 'Akun aktif diperlukan untuk mengakses data guru.');
+  if (profile?.status !== 'Aktif') return apiError('FORBIDDEN', 'An active account is required to access teacher data.');
   return {
     client,
     profile,
@@ -38,14 +39,17 @@ export async function runGuruRequest(
     const access = await getGuruAccess();
     if (access instanceof Response) return access;
     if (permission && !(await access.can(permission))) {
-      return apiError('FORBIDDEN', 'Anda tidak memiliki izin untuk mengelola data guru.');
+      return apiError('FORBIDDEN', 'You do not have permission to access teacher data.');
     }
-    if (!process.env.DATABASE_URL) return apiError('DATABASE_UNAVAILABLE', 'Koneksi database belum tersedia.');
+    if (!process.env.DATABASE_URL) return apiError('DATABASE_UNAVAILABLE', 'The database connection is not configured.');
     return await action(access);
   } catch (error) {
     return handleApiError(error, {
-      context, database: true,
-      conflictMessage: 'Perubahan data guru berbenturan dengan data yang sudah ada.',
+      context,
+      message: 'The teacher request could not be completed.',
+      database: true,
+      databaseMessage: 'The database is temporarily unavailable. Try again shortly.',
+      conflictMessage: 'The teacher change conflicts with existing data.',
     });
   }
 }
@@ -53,31 +57,31 @@ export async function runGuruRequest(
 export async function readGuruInput(request: Request) {
   const body: unknown = await request.json().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return apiError('VALIDATION_ERROR', 'Isi request harus berupa objek JSON.');
+    return apiError('VALIDATION_ERROR', 'The request body must be a JSON object.');
   }
   const input = body as Record<string, unknown>;
   for (const [key, max] of [['name', 255], ['email', 255], ['phone', 50], ['photo_url', Infinity], ['avatar_url', Infinity]] as const) {
     const value = input[key];
     if (value !== undefined && (typeof value !== 'string' || value.length > max)) {
-      return apiError('VALIDATION_ERROR', `Nilai ${key} tidak valid.`);
+      return apiError('VALIDATION_ERROR', `Invalid value for ${key}.`);
     }
   }
   const { session_rate, subjects, supervisor_id, status, reset_password, new_password } = input;
   if (session_rate !== undefined && (typeof session_rate !== 'number' || !Number.isFinite(session_rate) || session_rate < 0)) {
-    return apiError('VALIDATION_ERROR', 'Tarif sesi tidak valid.');
+    return apiError('VALIDATION_ERROR', 'Invalid session rate.');
   }
   if (subjects !== undefined && (!Array.isArray(subjects) || subjects.some((item) => typeof item !== 'string'))) {
-    return apiError('VALIDATION_ERROR', 'Daftar mata pelajaran tidak valid.');
+    return apiError('VALIDATION_ERROR', 'Invalid subject list.');
   }
   if (supervisor_id !== undefined && supervisor_id !== null && (typeof supervisor_id !== 'string' || !uuidPattern.test(supervisor_id))) {
-    return apiError('VALIDATION_ERROR', 'ID supervisor tidak valid.');
+    return apiError('VALIDATION_ERROR', 'Invalid supervisor ID.');
   }
-  if (status !== undefined && status !== 'Aktif' && status !== 'Nonaktif') {
-    return apiError('VALIDATION_ERROR', 'Status guru tidak valid.');
+  if (status !== undefined && !toStoredStatus(status)) {
+    return apiError('VALIDATION_ERROR', 'Invalid teacher status.');
   }
   if ((reset_password !== undefined && typeof reset_password !== 'boolean') ||
       (new_password !== undefined && (typeof new_password !== 'string' || !new_password || Buffer.byteLength(new_password) > 72))) {
-    return apiError('VALIDATION_ERROR', 'Password guru tidak valid.');
+    return apiError('VALIDATION_ERROR', 'Invalid teacher password.');
   }
   return {
     name: input.name as string | undefined,
@@ -87,7 +91,7 @@ export async function readGuruInput(request: Request) {
     session_rate,
     subjects: subjects as string[] | undefined,
     supervisor_id,
-    status,
+    status: toStoredStatus(status),
     reset_password,
     new_password,
   };
@@ -101,7 +105,7 @@ export async function resetGuruPassword(tx: Transaction, email: string, password
   const [result] = await tx.execute<{ updated: boolean }>(sql`
     select public.reset_user_password(${email}, ${password}) as updated
   `);
-  if (!result?.updated) throw new Error('Password guru gagal disimpan.');
+  if (!result?.updated) throw new Error('Failed to save the teacher password.');
 }
 
 export async function deleteGuru(ids: string[]) {

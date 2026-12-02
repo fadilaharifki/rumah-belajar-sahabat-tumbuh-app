@@ -1,3 +1,4 @@
+import { accountStatusToUi, toApiStatus } from '@/lib/account-api-values';
 import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -43,7 +44,10 @@ export function useStaffQuery({ page, pageSize, search, sortBy, sortOrder }: {
       const res = await fetch(`/api/staff?${params}`);
       const result = await readStaffResponse<ManagementStaffItem[], { pagination: Pagination }>(res);
       if (!result.meta?.pagination) throw new Error('Metadata daftar staf tidak tersedia.');
-      return { staff: result.data, pagination: result.meta.pagination };
+      return {
+        staff: result.data.map((member) => ({ ...member, status: accountStatusToUi(member.status) })),
+        pagination: result.meta.pagination,
+      };
     },
   });
 }
@@ -99,7 +103,7 @@ export function useUpdateStaffMutation() {
       const res = await fetch(`/api/staff/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, status: payload.status === undefined ? undefined : toApiStatus(payload.status) })
       });
       return readStaffResponse<ManagementStaffItem & { new_password?: string }>(res);
     },

@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     const activeSchedules = (data || []).filter((s: any) => {
       if (s.students) {
         if (s.students.is_deleted || s.students.deleted_at) return false;
-        if (s.students.status === 'Nonaktif') return false;
+        if (s.students.status === 'inactive') return false;
       }
       return true;
     });

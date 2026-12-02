@@ -102,7 +102,11 @@ export function useApprovalListQuery(params?: {
       const result: ApiResponse<ApprovalResponse['data'], ApprovalMeta> = await res.json();
       if (!result.success) throw new Error(result.error.message);
       if (!res.ok || !result.meta) throw new Error('Gagal memuat data persetujuan evaluasi.');
-      return { data: result.data, ...result.meta };
+      return {
+        data: result.data,
+        ...result.meta,
+        message: result.meta.message ? 'Belum ada sesi yang dapat ditinjau untuk periode ini.' : undefined,
+      };
     },
     enabled: Boolean(user?.id),
     staleTime: 1000 * 30, // 30 seconds
