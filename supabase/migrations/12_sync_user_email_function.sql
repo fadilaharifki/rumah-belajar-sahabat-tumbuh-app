@@ -70,7 +70,7 @@ BEGIN
   IF NEW.email IS NULL OR NEW.email = '' THEN
     v_clean_name := LOWER(REGEXP_REPLACE(COALESCE(NEW.name, 'wali'), '[^a-zA-Z0-9]', '', 'g'));
     IF v_clean_name = '' THEN v_clean_name := 'wali'; END IF;
-    v_email := 'wali.' || v_clean_name || '@rbst.com';
+    v_email := 'wali.' || v_clean_name || '@sahabattumbuh.com';
   ELSE
     v_email := LOWER(TRIM(NEW.email));
   END IF;
@@ -87,7 +87,7 @@ BEGIN
   ) INTO v_exists;
 
   IF v_exists THEN
-    v_email := SPLIT_PART(v_email, '@', 1) || '.' || RIGHT(FLOOR(EXTRACT(EPOCH FROM NOW()))::text, 4) || '@rbst.com';
+    v_email := SPLIT_PART(v_email, '@', 1) || '.' || RIGHT(FLOOR(EXTRACT(EPOCH FROM NOW()))::text, 4) || '@sahabattumbuh.com';
   END IF;
 
   NEW.email := v_email;

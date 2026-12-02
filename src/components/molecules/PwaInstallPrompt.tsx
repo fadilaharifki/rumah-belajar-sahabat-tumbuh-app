@@ -1,7 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
-import { Download, Smartphone, Share, PlusSquare, X, CheckCircle2, ShieldCheck, Sprout } from 'lucide-react';
+import { Download, Smartphone, Share, PlusSquare, X, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/atoms/Button';
 import { Modal } from '@/components/atoms/Modal';
 
@@ -81,8 +82,8 @@ export const PwaInstallPrompt: React.FC = () => {
       >
         <div className="space-y-4">
           <div className="flex items-center gap-3 p-3 bg-emerald-50 rounded-2xl border border-emerald-200">
-            <div className="p-2.5 rounded-xl bg-emerald-600 text-amber-300">
-              <Sprout className="w-6 h-6" />
+            <div className="p-2.5 rounded-xl bg-white ring-1 ring-slate-200">
+              <Image src="/logo.png" alt="" width={642} height={548} sizes="24px" className="w-6 h-6 object-contain" />
             </div>
             <div>
               <h4 className="font-bold text-slate-900 text-sm">Rumah Belajar Sahabat Tumbuh</h4>
@@ -133,8 +134,8 @@ export const PwaInstallPrompt: React.FC = () => {
       <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-50 bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border-2 border-emerald-500 shadow-xl animate-in slide-in-from-bottom-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-600 text-amber-300 shrink-0 shadow-xs">
-              <Sprout className="w-6 h-6" />
+            <div className="p-2.5 rounded-xl bg-white ring-1 ring-slate-200 shrink-0 shadow-xs">
+              <Image src="/logo.png" alt="" width={642} height={548} sizes="24px" className="w-6 h-6 object-contain" />
             </div>
             <div>
               <div className="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1">
@@ -185,8 +186,8 @@ export const PwaInstallPrompt: React.FC = () => {
       >
         <div className="space-y-4">
           <div className="flex items-center gap-3 p-3 bg-emerald-50 rounded-2xl border border-emerald-200">
-            <div className="p-2.5 rounded-xl bg-emerald-600 text-amber-300">
-              <Sprout className="w-6 h-6" />
+            <div className="p-2.5 rounded-xl bg-white ring-1 ring-slate-200">
+              <Image src="/logo.png" alt="" width={642} height={548} sizes="24px" className="w-6 h-6 object-contain" />
             </div>
             <div>
               <h4 className="font-bold text-slate-900 text-sm">Rumah Belajar Sahabat Tumbuh</h4>

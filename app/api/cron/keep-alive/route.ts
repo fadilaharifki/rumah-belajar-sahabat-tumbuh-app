@@ -1,60 +1,33 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
+import { sql } from 'drizzle-orm';
+import { apiError, apiSuccess, handleApiError } from '@/lib/api-response';
+import { getDatabase } from '@/lib/database';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  // Security check: If CRON_SECRET is defined in environment variables, verify the Authorization header
-  const authHeader = request.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
-
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    return NextResponse.json(
-      { error: 'Unauthorized: Invalid or missing CRON_SECRET' },
-      { status: 401 }
-    );
+  if (cronSecret && request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
+    return apiError('UNAUTHENTICATED', 'Invalid or missing cron authorization.');
   }
 
-  const startTime = Date.now();
+  if (!process.env.DATABASE_URL) {
+    return apiError('DATABASE_UNAVAILABLE', 'The database connection is not configured.');
+  }
 
+  const start = performance.now();
   try {
-    // Send a lightweight query to Supabase to generate active API traffic and prevent free-tier pause
-    const { data, error } = await supabase
-      .from('roles')
-      .select('id, name')
-      .limit(1);
+    await getDatabase().execute(sql`select 1 from public.roles limit 1`);
 
-    if (error) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'Error communicating with Supabase',
-          error: error.message,
-          timestamp: new Date().toISOString()
-        },
-        { status: 500 }
-      );
-    }
-
-    const latencyMs = Date.now() - startTime;
-
-    return NextResponse.json({
-      success: true,
-      message: 'Supabase keep-alive ping succeeded',
-      latency: `${latencyMs}ms`,
+    return apiSuccess({
+      latencyMs: Math.round(performance.now() - start),
       timestamp: new Date().toISOString(),
-      dataPreview: data
     });
-  } catch (err: unknown) {
-    const errorMessage = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      {
-        success: false,
-        message: 'Unexpected error during keep-alive ping',
-        error: errorMessage,
-        timestamp: new Date().toISOString()
-      },
-      { status: 500 }
-    );
+  } catch (error) {
+    return handleApiError(error, {
+      context: 'GET /api/cron/keep-alive',
+      message: 'The database keep-alive check failed.',
+      database: true,
+      databaseMessage: 'The database is temporarily unavailable.',
+    });
   }
 }

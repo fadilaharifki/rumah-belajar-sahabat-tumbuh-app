@@ -1,75 +1,62 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
+import { sql, type SQL } from 'drizzle-orm';
+import { apiError, apiSuccess } from '@/lib/api-response';
+import { getDatabase } from '@/lib/database';
+import { insertRolePermissions, permissionsExist, readRoleInput, runRoleRequest } from '../shared';
 
-const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
-);
+type RouteContext = { params: Promise<{ id: string }> };
+const ownerRoleId = '11111111-1111-1111-1111-000000000001';
+const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
-// PUT /api/roles/[id] - Update name, description, and permissions for a role
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await params;
-    const body = await request.json();
-    const { name, description, permissions } = body;
-
-    if (isSupabaseConfigured) {
-      // 1. Update role name & description if name is provided
-      if (name) {
-        const updatePayload: Record<string, any> = {
-          name: name.trim(),
-          description: typeof description === 'string' ? description.trim() : ''
-        };
-
-        const { error: roleErr } = await supabase
-          .from('roles')
-          .update(updatePayload)
-          .eq('id', id);
-
-        if (roleErr) throw roleErr;
-      }
-
-      // 2. Update permissions if permissions array is provided
-      if (Array.isArray(permissions)) {
-        // Clear old permissions for this role
-        await supabase.from('role_permissions').delete().eq('role_id', id);
-
-        // Insert new permissions array
-        if (permissions.length > 0) {
-          const records = permissions.map((key: string) => ({
-            role_id: id,
-            permission_key: key
-          }));
-          const { error: permErr } = await supabase.from('role_permissions').insert(records);
-          if (permErr) throw permErr;
-        }
-      }
-    }
-
-    return NextResponse.json({ success: true, message: 'Data peran & ability berhasil diperbarui!' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+function validateEditableRole(id: string) {
+  if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid role ID.');
+  if (id === ownerRoleId) return apiError('FORBIDDEN', 'The owner role is protected.');
 }
 
-// DELETE /api/roles/[id] - Delete custom role
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
+export async function PUT(request: Request, { params }: RouteContext) {
+  return runRoleRequest('PUT /api/roles/[id]', async () => {
     const { id } = await params;
+    const invalid = validateEditableRole(id);
+    if (invalid) return invalid;
 
-    if (isSupabaseConfigured) {
-      const { error } = await supabase.from('roles').delete().eq('id', id);
-      if (error) throw error;
+    const input = await readRoleInput(request);
+    if (input instanceof Response) return input;
+    const { name, description, permissions } = input;
+    const updates: SQL[] = [];
+    if (name !== undefined) updates.push(sql`name = ${name}`);
+    if (description !== undefined) updates.push(sql`description = ${description}`);
+    if (!updates.length && permissions === undefined) {
+      return apiError('VALIDATION_ERROR', 'No role changes were provided.');
     }
 
-    return NextResponse.json({ success: true, message: 'Role berhasil dihapus' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+    return getDatabase().transaction(async (tx) => {
+      const [role] = await tx.execute(sql`select id from public.roles where id = ${id} for update`);
+      if (!role) return apiError('NOT_FOUND', 'Role not found.');
+      if (permissions && !(await permissionsExist(tx, permissions))) {
+        return apiError('VALIDATION_ERROR', 'One or more permissions are not registered.');
+      }
+
+      if (updates.length) {
+        await tx.execute(sql`update public.roles set ${sql.join(updates, sql`, `)} where id = ${id}`);
+      }
+      if (permissions) {
+        await tx.execute(sql`delete from public.role_permissions where role_id = ${id}`);
+        await insertRolePermissions(tx, id, permissions);
+      }
+      return apiSuccess({ id });
+    });
+  });
+}
+
+export async function DELETE(_request: Request, { params }: RouteContext) {
+  return runRoleRequest('DELETE /api/roles/[id]', async () => {
+    const { id } = await params;
+    const invalid = validateEditableRole(id);
+    if (invalid) return invalid;
+
+    const [role] = await getDatabase().execute<{ id: string }>(sql`
+      delete from public.roles where id = ${id} returning id
+    `);
+    if (!role) return apiError('NOT_FOUND', 'Role not found.');
+    return apiSuccess(role);
+  });
 }

@@ -29,7 +29,7 @@ export async function getGuaranteedUniqueEmail(
       .replace(/[^a-z0-9]/g, '')
       .trim() || 'user';
 
-    email = `${prefix}.${slug}@rbst.com`;
+    email = `${prefix}.${slug}@sahabattumbuh.com`;
 
     // If generated slug matches their own existing email, keep it
     if (existingEmail && email === existingEmail) {
@@ -39,7 +39,7 @@ export async function getGuaranteedUniqueEmail(
 
   const parts = email.split('@');
   const username = parts[0];
-  const domain = parts[1] || 'rbst.com';
+  const domain = parts[1] || 'sahabattumbuh.com';
 
   let candidate = `${username}@${domain}`;
 

@@ -1,7 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
-import { Sprout, Sparkles, KeyRound, Mail, LogIn, ShieldCheck, HeartHandshake } from 'lucide-react';
+import { KeyRound, Mail, LogIn, ShieldCheck, HeartHandshake } from 'lucide-react';
 import { useLoginMutation } from '@/hooks/queries/useAuthQueries';
 import { toast } from '@/stores/useToastStore';
 import { Card } from '@/components/atoms/Card';
@@ -16,7 +17,7 @@ export default function LoginPage() {
     process.env.NEXT_PUBLIC_SHOW_DEMO_PRESETS === 'true' ||
     process.env.NODE_ENV === 'development';
 
-  const [email, setEmail] = useState(showDemoPresets ? 'pemilik@sahabattumbuh.id' : '');
+  const [email, setEmail] = useState(showDemoPresets ? 'admin@sahabattumbuh.com' : '');
   const [password, setPassword] = useState(showDemoPresets ? 'admin123' : '');
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -34,18 +35,10 @@ export default function LoginPage() {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 selection:bg-emerald-200">
       <div className="w-full max-w-md space-y-6">
         {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-16 h-16 rounded-3xl bg-emerald-600 text-amber-300 shadow-xl shadow-emerald-200 mx-auto flex items-center justify-center">
-            <Sprout className="w-10 h-10" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 flex items-center justify-center gap-1.5">
-            <span>Sahabat Tumbuh</span>
-            <Sparkles className="w-5 h-5 text-amber-500 fill-amber-400" />
-          </h1>
-          <p className="text-xs font-semibold text-emerald-800 tracking-wide uppercase">
-            Rumah Belajar & Pendampingan Intensif
-          </p>
-        </div>
+        <h1>
+          <Image src="/logo-with-name.png" alt="Sahabat Tumbuh" width={1600} height={702} sizes="256px"
+            className="mx-auto h-auto w-64 max-w-full" />
+        </h1>
 
         {/* Email & Password Login Form Card */}
         <Card variant="emerald" className="p-8 shadow-xl border-2 border-emerald-200 space-y-6 bg-white">
@@ -67,7 +60,7 @@ export default function LoginPage() {
                 icon={Mail}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@rbst.com"
+                placeholder="nama@sahabattumbuh.com"
               />
             </div>
 
@@ -117,14 +110,14 @@ export default function LoginPage() {
               <div className="space-y-2">
                 <button
                   type="button"
-                  onClick={() => handlePresetSelect('pemilik@sahabattumbuh.id', 'admin123')}
+                  onClick={() => handlePresetSelect('admin@sahabattumbuh.com', 'admin123')}
                   className="w-full p-2.5 rounded-xl border border-amber-300 bg-amber-50/80 hover:bg-amber-100/80 transition flex items-center justify-between text-xs font-semibold text-amber-950 cursor-pointer"
                 >
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-amber-700" />
                     <span>Admin / Pemilik</span>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-600">pemilik@sahabattumbuh.id</span>
+                  <span className="text-[10px] font-mono text-slate-600">admin@sahabattumbuh.com</span>
                 </button>
               </div>
             </>

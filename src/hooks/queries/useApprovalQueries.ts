@@ -1,3 +1,4 @@
+import type { ApiResponse } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
@@ -72,13 +73,13 @@ export interface ApprovalCounts {
   total: number;
 }
 
-export interface ApprovalResponse {
-  success: boolean;
-  data: (ApprovalItem | GroupApprovalItem)[];
+type ApprovalMeta = {
   counts: ApprovalCounts;
-  superviseeCount?: number;
+  supervisees?: string[];
   message?: string;
-}
+};
+
+export type ApprovalResponse = { data: (ApprovalItem | GroupApprovalItem)[] } & ApprovalMeta;
 
 // Hook to query approval items scoped to current user's supervisees
 export function useApprovalListQuery(params?: {
@@ -98,11 +99,14 @@ export function useApprovalListQuery(params?: {
       if (params?.teacherId && params.teacherId !== 'all') sp.append('teacher_id', params.teacherId);
       if (params?.supervisorId && params.supervisorId !== 'all') sp.append('supervisor_id', params.supervisorId);
       const res = await fetch(`/api/approval?${sp.toString()}`);
-      const result = await res.json();
-      if (!res.ok) {
-        throw new Error(result.error || 'Gagal memuat data persetujuan evaluasi');
-      }
-      return result;
+      const result: ApiResponse<ApprovalResponse['data'], ApprovalMeta> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok || !result.meta) throw new Error('Gagal memuat data persetujuan evaluasi.');
+      return {
+        data: result.data,
+        ...result.meta,
+        message: result.meta.message ? 'Belum ada sesi yang dapat ditinjau untuk periode ini.' : undefined,
+      };
     },
     enabled: Boolean(user?.id),
     staleTime: 1000 * 30, // 30 seconds
@@ -119,14 +123,14 @@ export function useGroupApprovalMutation() {
     mutationFn: async ({ id, attendanceIds, status, notes }: {
       id: string; attendanceIds: string[]; status: GroupReviewStatus; notes?: string;
     }) => {
-      const res = await fetch('/api/presensi', {
+      const res = await fetch('/api/attendance', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: 'group', id, review: { attendanceIds, status, notes } })
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal memperbarui evaluasi kelompok.');
+        throw new Error(json.error?.message || 'Gagal memperbarui evaluasi kelompok.');
       }
     },
     onSuccess: async () => {
@@ -142,7 +146,6 @@ export function useGroupApprovalMutation() {
 // Hook to execute Approve or Reject or Request Revision on a session
 export function useExecuteApprovalMutation() {
   const queryClient = useQueryClient();
-  const { user } = useAuthStore();
 
   return useMutation({
     mutationFn: async ({
@@ -154,38 +157,39 @@ export function useExecuteApprovalMutation() {
       action: 'Valid' | 'NeedRevision' | 'Invalid';
       notes?: string;
     }) => {
-      const res = await fetch(`/api/presensi/${attendanceId}`, {
+      const res = await fetch(`/api/attendance/${attendanceId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: action,
-          approved_by: user?.id,
           approval_notes: notes || (action === 'Valid' ? 'Disetujui oleh atasan' : action === 'NeedRevision' ? 'Perlu perbaikan laporan' : 'Ditolak, tidak valid')
         })
       });
 
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal memproses aksi persetujuan');
+        throw new Error(json.error?.message || 'Gagal memproses aksi persetujuan');
       }
       return json;
     },
-    onSuccess: (result, variables) => {
+    onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['presensi'] });
+      queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
+      queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['guru'] });
 
       if (variables.action === 'Valid') {
-        toast.success(result.message || 'Laporan evaluasi berhasil disetujui.');
+        toast.success('Laporan evaluasi berhasil disetujui.');
       } else if (variables.action === 'NeedRevision') {
         toast.info('Laporan evaluasi dikembalikan ke guru untuk direvisi (Perlu Revisi).');
       } else {
         toast.warning('Laporan evaluasi ditolak permanen (Tidak Valid).');
       }
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memproses persetujuan laporan!');
     }
   });

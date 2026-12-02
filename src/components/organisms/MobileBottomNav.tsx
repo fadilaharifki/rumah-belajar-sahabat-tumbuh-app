@@ -16,11 +16,13 @@ import {
   ShieldCheck,
   ClipboardCheck
 } from 'lucide-react';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 
 export const MobileBottomNav: React.FC = () => {
   const pathname = usePathname();
   const { can } = useAbility();
+  const { user } = useAuthStore();
 
   if (pathname === '/login') return null;
 
@@ -31,34 +33,34 @@ export const MobileBottomNav: React.FC = () => {
 
   // Candidate items filtered strictly by user permissions
   const candidateItems = [
-    { key: 'approval', label: 'Approval', href: '/approval', icon: ClipboardCheck, isAllowed: can('approve', 'presensi') },
-    { key: 'jadwal', label: 'Jadwal', href: '/jadwal', icon: CalendarDays, isAllowed: can('read', 'jadwal') },
-    { key: 'guru', label: 'Guru', href: '/data-guru', icon: UserCheck, isAllowed: can('read', 'guru') },
-    { key: 'siswa', label: 'Siswa', href: '/data-siswa', icon: GraduationCap, isAllowed: can('read', 'siswa') },
-    { key: 'wali', label: 'Wali', href: '/data-wali', icon: HeartHandshake, isAllowed: can('read', 'wali') },
-    { key: 'staff', label: 'Staff', href: '/data-staff', icon: Users, isAllowed: can('read', 'staff') },
-    { key: 'penggajian', label: 'Payroll', href: '/penggajian', icon: Calculator, isAllowed: can('read', 'penggajian') },
-    { key: 'roles', label: 'Peran', href: '/manajemen-peran', icon: ShieldCheck, isAllowed: can('manage', 'roles') },
+    { key: 'approval', label: 'Approval', href: '/approval', icon: ClipboardCheck, isAllowed: can('approve', 'attendance') },
+    { key: 'jadwal', label: 'Jadwal', href: '/schedules', icon: CalendarDays, isAllowed: can('read', 'schedules') },
+    { key: 'guru', label: 'Guru', href: '/teachers', icon: UserCheck, isAllowed: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
+    { key: 'siswa', label: 'Siswa', href: '/students', icon: GraduationCap, isAllowed: can('read', 'students') },
+    { key: 'wali', label: 'Wali', href: '/parents', icon: HeartHandshake, isAllowed: can('read', 'parents') },
+    { key: 'staff', label: 'Staff', href: '/staff', icon: Users, isAllowed: can('read', 'staff') },
+    { key: 'penggajian', label: 'Payroll', href: '/payroll', icon: Calculator, isAllowed: can('read', 'payroll') },
+    { key: 'roles', label: 'Peran', href: '/roles', icon: ShieldCheck, isAllowed: can('manage', 'roles') },
   ].filter((item) => item.isAllowed);
 
   // Slot 1: Always Beranda (Dashboard)
   const slot1 = { label: 'Beranda', href: '/', icon: LayoutDashboard };
 
   // Slot 5: Always Akun (Pengaturan)
-  const slot5 = { label: 'Akun', href: '/pengaturan', icon: Settings };
+  const slot5 = { label: 'Akun', href: '/settings', icon: Settings };
 
   // Slot 2: First allowed candidate item
-  const slot2 = candidateItems[0] || { label: 'Jadwal', href: '/jadwal', icon: CalendarDays };
+  const slot2 = candidateItems[0] || { label: 'Jadwal', href: '/schedules', icon: CalendarDays };
 
   // Slot 4: Second allowed candidate item (distinct from Slot 2 and Slot 5)
   const remainingCandidates = candidateItems.filter((item) => item.href !== slot2.href && item.href !== slot5.href);
   let slot4 = remainingCandidates[0];
 
   if (!slot4) {
-    if (slot2.href !== '/data-siswa') {
-      slot4 = { key: 'siswa', label: 'Siswa', href: '/data-siswa', icon: GraduationCap, isAllowed: true };
+    if (slot2.href !== '/students') {
+      slot4 = { key: 'siswa', label: 'Siswa', href: '/students', icon: GraduationCap, isAllowed: true };
     } else {
-      slot4 = { key: 'wali', label: 'Wali', href: '/data-wali', icon: HeartHandshake, isAllowed: true };
+      slot4 = { key: 'wali', label: 'Wali', href: '/parents', icon: HeartHandshake, isAllowed: true };
     }
   }
 
@@ -69,7 +71,7 @@ export const MobileBottomNav: React.FC = () => {
 
   const isSlot1Active = isRouteActive(pathname, slot1.href);
   const isSlot2Active = isRouteActive(pathname, slot2.href);
-  const isSlot3Active = isRouteActive(pathname, '/presensi');
+  const isSlot3Active = isRouteActive(pathname, '/attendance');
   const isSlot4Active = isRouteActive(pathname, slot4.href);
   const isSlot5Active = isRouteActive(pathname, slot5.href);
 
@@ -106,7 +108,7 @@ export const MobileBottomNav: React.FC = () => {
           {/* Item 3: Center Floating Camera Button (Presensi) */}
           <div className="flex flex-col items-center justify-center relative -top-6 w-full">
             <Link
-              href="/presensi"
+              href="/attendance"
               className={`w-13 h-13 rounded-full bg-emerald-600 text-amber-300 flex items-center justify-center shadow-xl shadow-emerald-600/40 border-4 border-white ring-4 ring-slate-50 transition transform active:scale-95 hover:scale-110 mx-auto ${
                 isSlot3Active ? 'bg-emerald-700 ring-emerald-300' : ''
               }`}

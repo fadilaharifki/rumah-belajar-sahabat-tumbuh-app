@@ -1,3 +1,5 @@
+import type { ApiResponse, Pagination } from '@/lib/api-response';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/stores/useToastStore';
 
@@ -17,64 +19,129 @@ export interface StudentItem {
   avatar_url?: string;
 }
 
+type ApiStudent = Omit<StudentItem, 'status'> & { status: 'active' | 'inactive' };
+
+const statusToApi = {
+  Semua: 'all',
+  Aktif: 'active',
+  Nonaktif: 'inactive',
+  Terhapus: 'archived',
+} as const;
+
+function localizeStudent(student: ApiStudent): StudentItem {
+  return {
+    ...student,
+    status: student.status === 'active' ? 'Aktif' : 'Nonaktif',
+    parent_name: student.parent_name === 'No guardian assigned' ? 'Belum Dihubungkan' : student.parent_name,
+  };
+}
+
 export const SISWA_QUERY_KEY = ['siswa'];
 
-// Hook for fetching all Siswa (Students) with BE sorting support and optional status filter
-export function useSiswaQuery(sortBy?: string, sortOrder?: 'asc' | 'desc', status?: string) {
-  return useQuery<StudentItem[]>({
-    queryKey: ['siswa', sortBy || '', sortOrder || '', status || ''],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (sortBy) params.append('sort_by', sortBy);
-      if (sortOrder) params.append('sort_order', sortOrder);
-      if (status && status !== 'Semua') params.append('status', status);
-      const queryStr = params.toString() ? `?${params.toString()}` : '';
-
-      const res = await fetch(`/api/siswa${queryStr}`);
-      if (!res.ok) throw new Error('Gagal mengambil data siswa');
-      const json = await res.json();
-      return json.data || [];
-    },
-    staleTime: 0,
-    refetchOnMount: true
-  });
+async function readSiswaResponse<T, Meta extends Record<string, unknown> = Record<string, unknown>>(response: Response) {
+  const result: ApiResponse<T, Meta> = await response.json();
+  if (!result.success) throw new Error(result.error?.message || 'Permintaan data siswa gagal.');
+  if (!response.ok) throw new Error('Permintaan data siswa gagal.');
+  return result;
 }
 
-// Hook for Infinite Scroll loading of Siswa via TanStack Query
-export function useInfiniteSiswaQuery(pageSize = 6) {
-  return useInfiniteQuery({
-    queryKey: ['siswa-infinite', pageSize],
-    queryFn: async ({ pageParam = 1 }) => {
-      const res = await fetch(`/api/siswa?page=${pageParam}&limit=${pageSize}`);
-      if (!res.ok) throw new Error('Gagal mengambil data siswa');
-      const json = await res.json();
-      const items: StudentItem[] = json.data || [];
-      return {
-        items,
-        page: pageParam as number,
-        hasMore: items.length >= pageSize
-      };
-    },
-    initialPageParam: 1,
-    getNextPageParam: (lastPage, allPages) => {
-      return lastPage.hasMore ? allPages.length + 1 : undefined;
-    },
-    staleTime: 0
-  });
+type ListFilters = {
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+  status?: keyof typeof statusToApi;
+  search?: string;
+};
+type StudentCounts = Record<'Semua' | 'Aktif' | 'Nonaktif' | 'Terhapus', number>;
+type ListMeta = { pagination: Pagination; counts: Record<(typeof statusToApi)[keyof typeof statusToApi], number> };
+
+function siswaParams({ sortBy, sortOrder, status, search }: ListFilters) {
+  const params = new URLSearchParams();
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortOrder) params.set('sort_order', sortOrder);
+  if (status) params.set('status', statusToApi[status]);
+  if (search) params.set('search', search);
+  return params;
 }
 
-// Hook for fetching full detail of a specific student (Profile, Session Logs, Attendance, Schedules)
-export function useSiswaDetailQuery(id: string) {
+export function useSiswaQuery(sortBy?: string, sortOrder?: 'asc' | 'desc', status?: ListFilters['status'], enabled = true) {
+  const { user } = useAuthStore();
+  const params = siswaParams({ sortBy, sortOrder, status });
   return useQuery({
-    queryKey: ['siswa-detail', id],
+    queryKey: [...SISWA_QUERY_KEY, 'all', user?.id, user?.role_id, params.toString()],
+    enabled: enabled && Boolean(user?.id),
     queryFn: async () => {
-      const res = await fetch(`/api/siswa/${id}/detail`);
-      if (!res.ok) throw new Error('Gagal mengambil detail data siswa');
-      return res.json();
+      const res = await fetch(`/api/students?${params}`);
+      return (await readSiswaResponse<ApiStudent[]>(res)).data.map(localizeStudent);
     },
-    enabled: Boolean(id),
     staleTime: 0,
-    refetchOnMount: true
+  });
+}
+
+export function useStudentOptionsQuery(enabled: boolean) {
+  const { user } = useAuthStore();
+  return useQuery({
+    queryKey: [...SISWA_QUERY_KEY, 'dropdown', user?.id, user?.role_id],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: async () => {
+      const response = await fetch('/api/dropdown/students');
+      const result = await readSiswaResponse<Pick<StudentItem, 'id' | 'name' | 'grade'>[]>(response);
+      return result.data;
+    },
+  });
+}
+
+async function fetchStudentPage(filters: ListFilters, page: number, pageSize: number) {
+  const params = siswaParams(filters);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  const res = await fetch(`/api/students?${params}`);
+  const result = await readSiswaResponse<ApiStudent[], ListMeta>(res);
+  if (!result.meta?.pagination || !result.meta.counts) throw new Error('Metadata daftar siswa tidak tersedia.');
+  const { pagination, counts } = result.meta;
+  const localizedCounts: StudentCounts = {
+    Semua: counts.all, Aktif: counts.active, Nonaktif: counts.inactive, Terhapus: counts.archived,
+  };
+  return { items: result.data.map(localizeStudent), pagination, counts: localizedCounts };
+}
+
+export function useSiswaListQuery(filters: ListFilters, page: number, pageSize: number, enabled: boolean) {
+  const { user } = useAuthStore();
+  return useQuery({
+    queryKey: [...SISWA_QUERY_KEY, 'list', user?.id, user?.role_id, siswaParams(filters).toString(), page, pageSize],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: () => fetchStudentPage(filters, page, pageSize),
+  });
+}
+
+export function useInfiniteSiswaQuery(pageSize: number, filters: ListFilters, enabled: boolean) {
+  const { user } = useAuthStore();
+  return useInfiniteQuery({
+    queryKey: ['siswa-infinite', user?.id, user?.role_id, siswaParams(filters).toString(), pageSize],
+    enabled: enabled && Boolean(user?.id),
+    queryFn: ({ pageParam }) => fetchStudentPage(filters, pageParam, pageSize),
+    initialPageParam: 1,
+    getNextPageParam: ({ pagination }) => pagination.hasNextPage ? pagination.page + 1 : undefined,
+  });
+}
+
+type StudentDetail = {
+  student: StudentItem;
+  logs: { id: string; session_date: string }[];
+  attendance: { id: string; date: string }[];
+  schedules: { id: string; day_of_week: string }[];
+};
+
+export function useSiswaDetailQuery(id: string) {
+  const { user } = useAuthStore();
+  return useQuery({
+    queryKey: ['siswa-detail', user?.id, user?.role_id, id],
+    queryFn: async () => {
+      const res = await fetch(`/api/students/${id}/detail`);
+      const result = await readSiswaResponse<Omit<StudentDetail, 'student'> & { student: ApiStudent }>(res);
+      return { ...result.data, student: localizeStudent(result.data.student) };
+    },
+    enabled: Boolean(id && user?.id),
+    staleTime: 0,
   });
 }
 
@@ -93,16 +160,12 @@ export function useCreateSiswaMutation() {
       notes?: string;
       avatar_url?: string;
     }) => {
-      const res = await fetch('/api/siswa', {
+      const res = await fetch('/api/students', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newSiswa)
+        body: JSON.stringify({ ...newSiswa, status: newSiswa.status && statusToApi[newSiswa.status] })
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal membuat data siswa baru');
-      }
-      return res.json();
+      return readSiswaResponse<ApiStudent & { generated_password: string | null; parent_account_email: string | null }>(res);
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: SISWA_QUERY_KEY });
@@ -110,9 +173,12 @@ export function useCreateSiswaMutation() {
       queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
       queryClient.invalidateQueries({ queryKey: ['wali'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.success(data?.message || 'Data siswa baru berhasil ditambahkan!');
+      toast.success(data.data.generated_password
+        ? `Siswa dan akun wali baru berhasil dibuat. Email: ${data.data.parent_account_email}. Password: ${data.data.generated_password}`
+        : 'Data siswa baru berhasil ditambahkan!');
+
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal menambahkan data siswa baru!');
     }
   });
@@ -137,26 +203,22 @@ export function useUpdateSiswaMutation() {
       restore?: boolean;
       is_deleted?: boolean;
     }) => {
-      const res = await fetch(`/api/siswa/${id}`, {
+      const res = await fetch(`/api/students/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, status: payload.status && statusToApi[payload.status] })
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal memperbarui data siswa');
-      }
-      return res.json();
+      return readSiswaResponse<ApiStudent>(res);
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: SISWA_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['siswa-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
       queryClient.invalidateQueries({ queryKey: ['wali'] });
       queryClient.invalidateQueries({ queryKey: ['jadwal'] });
-      toast.success(data?.message || 'Data siswa berhasil diperbarui!');
+      toast.success('Data siswa berhasil diperbarui!');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memperbarui data siswa!');
     }
   });
@@ -167,25 +229,21 @@ export function useRestoreSiswaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/siswa/${id}`, {
+      const res = await fetch(`/api/students/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ restore: true })
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal memulihkan data siswa');
-      }
-      return res.json();
+      return readSiswaResponse<ApiStudent>(res);
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: SISWA_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['siswa-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
       queryClient.invalidateQueries({ queryKey: ['jadwal'] });
       toast.success('Data siswa berhasil dipulihkan!');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memulihkan data siswa!');
     }
   });
@@ -196,20 +254,17 @@ export function useDeleteSiswaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/siswa/${id}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal menghapus data siswa');
-      }
-      return res.json();
+      const res = await fetch(`/api/students/${id}`, { method: 'DELETE' });
+      return readSiswaResponse<{ id: string }>(res);
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: SISWA_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['siswa-infinite'] });
+      queryClient.invalidateQueries({ queryKey: ['jadwal'] });
       queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
-      toast.error(data?.message || 'Data siswa berhasil dihapus.');
+      toast.success('Data siswa berhasil diarsipkan.');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal menghapus data siswa!');
     }
   });
@@ -220,23 +275,20 @@ export function useBulkDeleteSiswaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const res = await fetch('/api/siswa', {
+      const res = await fetch('/api/students', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids })
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Gagal menghapus data siswa terpilih.');
-      }
-      return data;
+      return readSiswaResponse<{ ids: string[] }>(res);
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: SISWA_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['siswa-infinite'] });
-      toast.error(data?.message || 'Data siswa terpilih berhasil dihapus.');
+      queryClient.invalidateQueries({ queryKey: ['jadwal'] });
+      toast.success('Data siswa terpilih berhasil diarsipkan.');
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal menghapus data siswa terpilih!');
     }
   });

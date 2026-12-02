@@ -1,100 +1,70 @@
-import { NextResponse } from 'next/server';
-import { supabase, supabaseAuthAdmin } from '@/lib/supabaseClient';
+import { sql } from 'drizzle-orm';
+import { isAuthError } from '@supabase/supabase-js';
+import { apiError, apiSuccess } from '@/lib/api-response';
+import { getWritableSessionClient } from '@/lib/serverAuth';
+import { authException, authPayload, authServiceError, updateProfile, withAuthProfile } from '../shared';
 
-const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
-);
-
-// PUT /api/auth/profile - Update current user profile & password in both DB and Supabase Auth
 export async function PUT(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError('VALIDATION_ERROR', 'Invalid profile body.');
+
+  const { full_name, email, phone, avatar_url, new_password } = body;
+  if ((full_name !== undefined && (typeof full_name !== 'string' || !full_name.trim() || full_name.length > 255)) ||
+      (email !== undefined && (typeof email !== 'string' || email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) ||
+      (phone !== undefined && (typeof phone !== 'string' || phone.length > 50)) ||
+      (avatar_url !== undefined && typeof avatar_url !== 'string') ||
+      (new_password !== undefined && (typeof new_password !== 'string' || !new_password))) {
+    return apiError('VALIDATION_ERROR', 'Provide valid profile fields.');
+  }
+  const changes = {
+    full_name: full_name?.trim() as string | undefined,
+    phone: phone?.trim() as string | undefined,
+    avatar_url: avatar_url as string | undefined,
+  };
+  const hasProfileChanges = Object.values(changes).some((value) => value !== undefined) || email !== undefined;
+  if (Boolean(new_password) === hasProfileChanges) {
+    return apiError('VALIDATION_ERROR', 'Submit profile changes and password changes separately.');
+  }
+
   try {
-    const body = await request.json();
-    const { current_email, full_name, email, phone, avatar_url, new_password } = body;
+    const session = await getWritableSessionClient();
+    if (!session) return apiError('UNAUTHENTICATED', 'Sign in again to continue.');
 
-    const targetEmail = (current_email || email || '').toLowerCase().trim();
-
-    if (!targetEmail) {
-      return NextResponse.json(
-        { success: false, error: 'Email pengenal akun wajib ada!' },
-        { status: 400 }
-      );
-    }
-
-    if (isSupabaseConfigured) {
-      const newEmailClean = email ? email.toLowerCase().trim() : targetEmail;
-
-      // 1. If password change requested, update password in Supabase Auth & RPC
+    return await withAuthProfile(session.user, async (profile, tx) => {
       if (new_password) {
-        // A. Primary RPC Update (Hashes password using pgcrypto & auto-confirms email)
-        const { error: rpcErr } = await supabase.rpc('reset_user_password', {
-          target_email: targetEmail,
-          new_password
-        });
-
-        if (rpcErr) {
-          console.warn('RPC reset_user_password note:', rpcErr.message);
-        }
-
-        // B. Secondary Admin Auth API Update if Service Role is active
-        try {
-          const { data: userList } = await supabaseAuthAdmin.auth.admin.listUsers();
-          const targetAuthUser = userList?.users?.find(
-            (u) => u.email?.toLowerCase() === targetEmail
-          );
-
-          if (targetAuthUser) {
-            await supabaseAuthAdmin.auth.admin.updateUserById(targetAuthUser.id, {
-              password: new_password,
-              email: newEmailClean,
-              email_confirm: true
-            });
-          }
-        } catch (err: any) {
-          console.warn('Admin Auth update note:', err.message);
-        }
+        const { error } = await session.client.auth.updateUser({ password: new_password });
+        if (error) throw error;
+        return apiSuccess(null);
       }
 
-      // 2. Update public.users record
-      const userUpdatePayload: Record<string, any> = {};
-      if (full_name) userUpdatePayload.full_name = full_name;
-      if (email) userUpdatePayload.email = newEmailClean;
-      if (phone) userUpdatePayload.phone = phone;
-      if (avatar_url) userUpdatePayload.avatar_url = avatar_url;
-
-      if (Object.keys(userUpdatePayload).length > 0) {
-        await supabase
-          .from('users')
-          .update(userUpdatePayload)
-          .eq('email', targetEmail);
+      const requestedEmail = email?.trim().toLowerCase();
+      const emailChanged = requestedEmail && requestedEmail !== session.user.email?.toLowerCase();
+      if (emailChanged) {
+        const [conflict] = await tx.execute(sql`
+          select id from public.users where lower(email) = ${requestedEmail} and id <> ${profile.id} limit 1
+        `);
+        if (conflict) return apiError('CONFLICT', 'This email is already in use.');
       }
 
-      // 3. Sync to role specific tables (teachers, staff, parents)
-      await Promise.all([
-        supabase.from('teachers').update({ name: full_name, phone, photo_url: avatar_url, email: newEmailClean }).eq('email', targetEmail),
-        supabase.from('staff').update({ name: full_name, phone, photo_url: avatar_url, email: newEmailClean }).eq('email', targetEmail),
-        supabase.from('parents').update({ name: full_name, phone, email: newEmailClean }).eq('email', targetEmail)
-      ]);
-
-      return NextResponse.json({
-        success: true,
-        user: {
-          full_name,
-          email: newEmailClean,
-          avatar_url
-        },
-        message: new_password
-          ? 'Profil & kata sandi baru berhasil diperbarui! Anda dapat langsung login dengan kata sandi baru.'
-          : 'Profil berhasil diperbarui!'
+      await updateProfile(tx, profile.id, changes);
+      let authUser = session.user;
+      if (emailChanged) {
+        const { data, error } = await session.client.auth.updateUser({ email: requestedEmail });
+        if (error) throw error;
+        authUser = data.user;
+        if (authUser.email === requestedEmail) await updateProfile(tx, profile.id, { email: requestedEmail });
+      }
+      const emailConfirmationPending = Boolean(emailChanged && authUser.email !== requestedEmail);
+      const { user } = authPayload(authUser, {
+        ...profile,
+        full_name: changes.full_name ?? profile.full_name,
+        phone: changes.phone ?? profile.phone,
+        avatar_url: changes.avatar_url ?? profile.avatar_url,
       });
-    }
-
-    return NextResponse.json({
-      success: true,
-      user: { full_name, email, avatar_url },
-      message: 'Profil diperbarui (mock mode)'
-    });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+      return apiSuccess({ user, emailConfirmationPending });
+    }, { lock: true });
+  } catch (error) {
+    if (isAuthError(error)) return authServiceError(error, 'Supabase Auth rejected the account change. Check the requested email or password.');
+    return authException(error);
   }
 }

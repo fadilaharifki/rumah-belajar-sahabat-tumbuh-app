@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   format,
@@ -40,6 +41,30 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<React.CSSProperties>();
+
+  const updatePosition = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const margin = 12;
+    const gap = 8;
+    const width = Math.min(288, window.innerWidth - margin * 2);
+    const below = window.innerHeight - rect.bottom - gap - margin;
+    const above = rect.top - gap - margin;
+    const preferredHeight = mode === 'date' ? 340 : 260;
+    const opensUpward = below < preferredHeight && above > below;
+    const left = align === 'left' ? rect.left : rect.right - width;
+
+    setPosition({
+      left: Math.max(margin, Math.min(left, window.innerWidth - width - margin)),
+      width,
+      maxHeight: Math.min(preferredHeight, Math.max(0, opensUpward ? above : below)),
+      ...(opensUpward ? { bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap }),
+    });
+  }, [align, mode]);
 
   // Current selected Date object
   const selectedDate = useMemoDate(value);
@@ -56,16 +81,33 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     }
   }
 
-  // Close popover when clicking outside
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+    if (!isOpen) return;
+
+    const handleOutside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!containerRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
         setIsOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen, updatePosition]);
 
   const handleDateClick = (day: Date) => {
     if (onChange) onChange(day);
@@ -93,8 +135,6 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
   const days = eachDayOfInterval({ start: startDate, end: endDate });
 
-  const alignmentClass = align === 'left' ? 'left-0' : 'right-0';
-
   const formattedTitle = selectedDate
     ? mode === 'month'
       ? format(selectedDate, 'MMMM yyyy', { locale: localeID })
@@ -106,9 +146,16 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       {/* Trigger Button */}
       <button
         id={id}
+        ref={triggerRef}
         type="button"
         aria-expanded={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          if (!isOpen) {
+            setCurrentMonth(selectedDate || new Date());
+            updatePosition();
+          }
+          setIsOpen(!isOpen);
+        }}
         title={`Filter Tanggal: ${formattedTitle}`}
         className={
           iconOnly
@@ -139,8 +186,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       </button>
 
       {/* Popover Calendar Modal (Fully Responsive & Overflow-Safe) */}
-      {isOpen && (
-        <div className={`absolute ${alignmentClass} mt-2 z-50 w-72 max-w-[calc(100vw-1.5rem)] bg-white rounded-3xl p-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 space-y-3`}>
+      {isOpen && position && createPortal(
+        <div
+          ref={popoverRef}
+          style={position}
+          className="fixed z-[999999] space-y-3 overflow-y-auto rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl animate-in fade-in zoom-in-95"
+        >
           {/* Calendar Header with Nav Controls */}
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <button
@@ -248,7 +299,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               Bulan Lalu
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
