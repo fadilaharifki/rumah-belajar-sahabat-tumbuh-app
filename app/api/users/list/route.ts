@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { apiError, apiPaginated, handleApiError } from '@/lib/api-response';
+import { apiError, apiPaginated, handleApiError, readPagination } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
 import { requireUserManagementAccess } from '../permissions';
 import { GET as getLegacyUsers } from '../route';
@@ -40,13 +40,11 @@ function isRoleId(value: string) {
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  const page = Number(params.get('page') ?? '1');
-  const pageSize = Number(params.get('pageSize') ?? '10');
-  const offset = (page - 1) * pageSize;
-  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) ||
-      pageSize < 1 || pageSize > 100 || !Number.isSafeInteger(offset)) {
+  const pagination = readPagination(params);
+  if (!pagination) {
     return apiError('VALIDATION_ERROR', 'page harus berupa bilangan bulat positif dan pageSize harus antara 1 dan 100.');
   }
+  const { page, pageSize, offset } = pagination;
   const search = params.get('search')?.trim() ?? '';
   const roleId = params.get('role_id');
   const invalidRoleId = roleId && roleId !== 'all' && !isRoleId(roleId);

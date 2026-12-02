@@ -12,8 +12,8 @@ const errorStatuses = {
 type ApiErrorCode = keyof typeof errorStatuses;
 type ApiMeta = Record<string, unknown>;
 
-export type ApiResponse<T> =
-  | { success: true; data: T; meta?: ApiMeta }
+export type ApiResponse<T, Meta extends ApiMeta = ApiMeta> =
+  | { success: true; data: T; meta?: Meta }
   | { success: false; error: { code: ApiErrorCode; message: string } };
 
 export function apiSuccess<T>(data: T, { status = 200, meta }: { status?: number; meta?: ApiMeta } = {}) {
@@ -28,6 +28,17 @@ export type Pagination = {
   hasNextPage: boolean;
   hasPreviousPage: boolean;
 };
+
+export function readPagination(params: URLSearchParams) {
+  const page = Number(params.get('page') ?? '1');
+  const pageSize = Number(params.get('pageSize') ?? '10');
+  const offset = (page - 1) * pageSize;
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) ||
+      pageSize < 1 || pageSize > 100 || !Number.isSafeInteger(offset)) {
+    return null;
+  }
+  return { page, pageSize, offset };
+}
 
 export function apiPaginated<T>(
   data: T[],

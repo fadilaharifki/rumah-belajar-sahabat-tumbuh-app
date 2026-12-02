@@ -1,147 +1,73 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
-import { ALL_CRUD_PERMISSIONS } from '@/stores/useRoleStore';
+import { sql } from 'drizzle-orm';
+import { apiError, apiPaginated, apiSuccess, readPagination } from '@/lib/api-response';
+import { getDatabase } from '@/lib/database';
+import { insertRolePermissions, permissionsExist, readRoleInput, runRoleRequest, type Role } from './shared';
 
-const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
-);
-
-const MOCK_ROLES = [
-  {
-    id: '11111111-1111-1111-1111-000000000001',
-    name: 'Pemilik / Admin Utama',
-    description: 'Akses penuh tanpa batas ke seluruh modul & manajemen peran',
-    permissions: ALL_CRUD_PERMISSIONS.map((p) => p.key)
-  },
-  {
-    id: '22222222-2222-2222-2222-000000000002',
-    name: 'Pengajar / Guru Pendamping',
-    description: 'Bisa melihat data guru & siswa, serta menginput/update jurnal catatan sesi',
-    permissions: ['guru:read', 'siswa:read', 'siswa:create', 'siswa:update', 'wali:read']
-  },
-  {
-    id: '55555555-5555-5555-5555-000000000005',
-    name: 'Guru Senior / Koordinator',
-    description: 'Pengajar senior yang bertugas mengajar sekaligus memverifikasi & approval laporan evaluasi guru junior',
-    permissions: ['dashboard:read', 'presensi:read', 'presensi:create', 'presensi:approve', 'jadwal:read', 'jadwal:create', 'guru:read', 'siswa:read', 'siswa:create', 'siswa:update', 'wali:read']
-  },
-  {
-    id: '33333333-3333-3333-3333-000000000003',
-    name: 'Wali Siswa / Orang Tua',
-    description: 'Akses terbatas untuk melihat catatan hasil belajar & progress anak',
-    permissions: ['siswa:read']
-  },
-  {
-    id: '44444444-4444-4444-4444-000000000004',
-    name: 'Staff Administrasi & Keuangan',
-    description: 'Dapat mengelola rekap penggajian guru & data staff',
-    permissions: ['guru:read', 'staff:read', 'penggajian:read', 'penggajian:export']
-  }
-];
-
-// GET /api/roles - Fetch all roles and their assigned permissions
-export async function GET() {
-  if (!isSupabaseConfigured) {
-    return NextResponse.json({ data: MOCK_ROLES, source: 'mock' });
-  }
-
-  try {
-    let { data: rolesData, error: rolesErr } = await supabase.from('roles').select('*').order('created_at');
-    if (rolesErr || !rolesData || rolesData.length === 0) {
-      return NextResponse.json({ data: MOCK_ROLES, source: 'mock' });
+export async function GET(request: Request) {
+  return runRoleRequest('GET /api/roles', async () => {
+    const params = new URL(request.url).searchParams;
+    const pagination = readPagination(params);
+    if (!pagination) {
+      return apiError('VALIDATION_ERROR', 'page harus berupa bilangan bulat positif dan pageSize harus antara 1 dan 100.');
     }
+    const { page, pageSize, offset } = pagination;
+    const search = params.get('search')?.trim();
+    const where = search ? sql`where (
+      strpos(lower(r.name), lower(${search})) > 0
+      or strpos(lower(coalesce(r.description, '')), lower(${search})) > 0
+    )` : sql.empty();
+    const sortOrder = params.get('sort_order') === 'desc' ? sql`desc` : sql`asc`;
+    const orderBy = params.get('sort_by') === 'name'
+      ? sql`lower(r.name) ${sortOrder}, r.id`
+      : sql`r.created_at, r.id`;
 
-    // Auto-seed Guru Senior role if missing in public.roles
-    const hasSenior = rolesData.some((r: any) => r.id === '55555555-5555-5555-5555-000000000005');
-    if (!hasSenior) {
-      const seniorRole = {
-        id: '55555555-5555-5555-5555-000000000005',
-        name: 'Guru Senior / Koordinator',
-        description: 'Pengajar senior yang bertugas mengajar sekaligus memverifikasi & approval laporan evaluasi guru junior'
-      };
-      await supabase.from('roles').insert([seniorRole]);
-      const seniorPerms = [
-        'dashboard:read', 'presensi:read', 'presensi:create', 'presensi:approve',
-        'jadwal:read', 'jadwal:create', 'guru:read', 'siswa:read', 'siswa:create',
-        'siswa:update', 'wali:read'
-      ].map((k) => ({ role_id: seniorRole.id, permission_key: k }));
-      await supabase.from('role_permissions').insert(seniorPerms);
+    const { roles, total } = await getDatabase().transaction(async (tx) => {
+      const [count] = await tx.execute<{ total: number }>(sql`
+        select count(*)::int as total from public.roles r ${where}
+      `);
+      const roles = await tx.execute<Role>(sql`
+        with page_roles as (
+          select r.id, r.name, r.description, r.created_at
+          from public.roles r
+          ${where}
+          order by ${orderBy}
+          limit ${pageSize} offset ${offset}
+        )
+        select r.id, r.name, r.description, p.permissions
+        from page_roles r
+        cross join lateral (
+          select coalesce(array_agg(rp.permission_key order by rp.permission_key), '{}'::varchar[]) as permissions
+          from public.role_permissions rp
+          where rp.role_id = r.id
+        ) p
+        order by ${orderBy}
+      `);
+      return { roles: Array.from(roles), total: count.total };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 
-      // Re-fetch rolesData to include newly inserted role
-      const refreshed = await supabase.from('roles').select('*').order('created_at');
-      if (refreshed.data) rolesData = refreshed.data;
-    }
-
-    const { data: permsData } = await supabase.from('role_permissions').select('*');
-
-    const formatted = rolesData.map((role) => {
-      let activePerms = permsData
-        ? permsData.filter((p) => p.role_id === role.id).map((p) => p.permission_key)
-        : [];
-      // Guarantee Pemilik / Admin Utama always possesses all registered permissions
-      if (role.id === '11111111-1111-1111-1111-000000000001' || role.name?.toLowerCase().includes('pemilik')) {
-        activePerms = Array.from(new Set([...activePerms, ...ALL_CRUD_PERMISSIONS.map((p) => p.key)]));
-      }
-      return {
-        id: role.id,
-        name: role.name,
-        description: role.description,
-        permissions: activePerms
-      };
-    });
-
-    return NextResponse.json({ data: formatted, source: 'supabase' });
-  } catch (err: any) {
-    return NextResponse.json({ data: MOCK_ROLES, source: 'fallback', error: err.message });
-  }
+    return apiPaginated(roles, { page, pageSize, total });
+  });
 }
 
-// POST /api/roles - Create new custom role (explicit UUID generation)
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const { name, description, permissions = [] } = body;
+  return runRoleRequest('POST /api/roles', async () => {
+    const input = await readRoleInput(request);
+    if (input instanceof Response) return input;
+    const { name, description, permissions = [] } = input;
+    if (!name) return apiError('VALIDATION_ERROR', 'Nama peran wajib diisi.');
 
-    if (!name) {
-      return NextResponse.json({ success: false, error: 'Nama Peran wajib diisi!' }, { status: 400 });
-    }
-
-    const newRoleId = crypto.randomUUID ? crypto.randomUUID() : `role-${Date.now()}`;
-
-    if (isSupabaseConfigured) {
-      const { data: newRole, error: roleErr } = await supabase
-        .from('roles')
-        .insert([{ id: newRoleId, name, description }])
-        .select()
-        .single();
-
-      if (roleErr) throw roleErr;
-
-      if (permissions.length > 0) {
-        const permRecords = permissions.map((key: string) => ({
-          role_id: newRoleId,
-          permission_key: key
-        }));
-        await supabase.from('role_permissions').insert(permRecords);
+    return getDatabase().transaction(async (tx) => {
+      if (!(await permissionsExist(tx, permissions))) {
+        return apiError('VALIDATION_ERROR', 'Salah satu izin peran tidak terdaftar.');
       }
 
-      return NextResponse.json({
-        success: true,
-        data: { ...newRole, permissions },
-        message: 'Peran kustom berhasil dibuat!'
-      });
-    }
-
-    const mockRole = {
-      id: newRoleId,
-      name,
-      description: description || 'Peran kustom buatan admin',
-      permissions
-    };
-
-    return NextResponse.json({ success: true, data: mockRole, note: 'Mock mode' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+      const [role] = await tx.execute<Omit<Role, 'permissions'>>(sql`
+        insert into public.roles (name, description)
+        values (${name}, ${description ?? null})
+        returning id, name, description
+      `);
+      await insertRolePermissions(tx, role.id, permissions);
+      return apiSuccess({ ...role, permissions }, { status: 201 });
+    });
+  });
 }

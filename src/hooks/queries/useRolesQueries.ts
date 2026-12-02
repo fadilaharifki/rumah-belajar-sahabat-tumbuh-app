@@ -1,4 +1,4 @@
-import type { ApiResponse } from '@/lib/api-response';
+import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RoleItem, useRoleStore } from '@/stores/useRoleStore';
 import { toast } from '@/stores/useToastStore';
@@ -9,19 +9,30 @@ export interface CreateRolePayload {
   permissions: string[];
 }
 
-// Custom Hook for Fetching Roles & Permissions
-export const useRolesQuery = () => {
-  return useQuery<RoleItem[]>({
-    queryKey: ['roles'],
+export function useRolesQuery({ page, pageSize, search, sortOrder }: {
+  page: number;
+  pageSize: number;
+  search: string;
+  sortOrder?: 'asc' | 'desc';
+}) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (search) params.set('search', search);
+  if (sortOrder) {
+    params.set('sort_by', 'name');
+    params.set('sort_order', sortOrder);
+  }
+
+  return useQuery({
+    queryKey: ['roles', params.toString()],
     queryFn: async () => {
-      const res = await fetch('/api/roles');
-      if (!res.ok) throw new Error('Gagal mengambil daftar peran');
-      const json = await res.json();
-      return json.data || [];
+      const res = await fetch(`/api/roles?${params}`);
+      const result: ApiResponse<RoleItem[], { pagination: Pagination }> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok || !result.meta?.pagination) throw new Error('Gagal mengambil daftar peran.');
+      return { roles: result.data, pagination: result.meta.pagination };
     },
-    staleTime: 1000 * 60 * 5
   });
-};
+}
 
 const roleOptionsQueryKey = ['dropdown', 'roles'];
 
@@ -50,15 +61,15 @@ export const useCreateRoleMutation = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal membuat peran kustom baru!');
-      }
-      return json.data;
+      const result: ApiResponse<RoleItem> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok) throw new Error('Gagal membuat peran kustom baru!');
+      return result.data;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: roleOptionsQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success(`Role kustom "${data?.name || 'baru'}" berhasil dibuat!`);
     },
     onError: (err) => {
@@ -86,16 +97,16 @@ export const useUpdateRoleMutation = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, description, permissions })
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal memperbarui data peran!');
-      }
+      const result: ApiResponse<{ id: string }> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok) throw new Error('Gagal memperbarui data peran!');
       return { roleId, name, description, permissions };
     },
     onSuccess: ({ roleId, name, description, permissions }) => {
       updateRole(roleId, { name, description, permissions });
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: roleOptionsQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success('Data peran & ability berhasil diperbarui!');
     },
     onError: (err) => {
@@ -115,15 +126,15 @@ export const useDeleteRoleMutation = () => {
       const res = await fetch(`/api/roles/${roleId}`, {
         method: 'DELETE'
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal menghapus peran!');
-      }
+      const result: ApiResponse<{ id: string }> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok) throw new Error('Gagal menghapus peran!');
       return roleId;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: roleOptionsQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.info('Role kustom berhasil dihapus.');
     },
     onError: (err) => {

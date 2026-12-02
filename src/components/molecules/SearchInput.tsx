@@ -12,7 +12,7 @@ type SearchInputProps = {
 export function SearchInput({
   onSearch,
   placeholder = 'Cari…',
-  debounceMs = 1000,
+  debounceMs = 500,
 }: SearchInputProps) {
   const [value, setValue] = useState('');
   const lastQuery = useRef('');

@@ -27,6 +27,8 @@ Daftar pengguna menerima `page` (mulai dari 1), `pageSize` (default 10, maksimal
 
 Perubahan peran dan status serta penghapusan profil aplikasi lewat `/api/users/[id]` memakai Drizzle dan memerlukan `DATABASE_URL` serta izin `roles:manage`. Perubahan profil terkait dan sinkronisasi email Supabase dijalankan dalam transaksi yang sama.
 
+API Manajemen Peran memerlukan sesi aktif, izin `roles:manage`, dan `DATABASE_URL`. Daftar peran dan izin dibaca dari `roles` dan `role_permissions`. `GET /api/roles` menerima `page`, `pageSize`, `search` (nama atau deskripsi), dan pengurutan nama. Respons memuat `meta.pagination`. Peran bawaan disiapkan lewat migrasi SQL. Penyimpanan peran dan izin berjalan dalam satu transaksi. [API roles](../app/api/roles)
+
 ## Alur login dan hak akses
 
 Form login mengirim email dan kata sandi ke `POST /api/auth/login`. Handler memeriksa kredensial lewat Supabase Auth, mencari profil aplikasi di `public.users`, dan menolak profil berstatus `Nonaktif`. Responsnya berisi profil yang disimpan Zustand di `localStorage`. [Handler login](../app/api/auth/login/route.ts) · [Penyimpanan profil](../src/stores/useAuthStore.ts)

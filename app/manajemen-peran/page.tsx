@@ -1,17 +1,15 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
+  PaginationState,
   SortingState
 } from '@tanstack/react-table';
-import { ShieldCheck, Plus, Search, Check, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, X, Folder, CheckSquare, Square, Save } from 'lucide-react';
+import { ShieldCheck, Plus, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, Folder, CheckSquare, Square, Save } from 'lucide-react';
 import {
   useRolesQuery,
   useCreateRoleMutation,
@@ -26,6 +24,7 @@ import { Badge } from '@/components/atoms/Badge';
 import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 
@@ -114,13 +113,26 @@ export const PERMISSION_GROUPS = [
 
 export default function ManajemenPeranPage() {
   // TanStack Query Hooks
-  const { data: roles = [], isLoading } = useRolesQuery();
   const createRoleMutation = useCreateRoleMutation();
   const updatePermissionsMutation = useUpdateRolePermissionsMutation();
   const deleteRoleMutation = useDeleteRoleMutation();
 
   const [globalFilter, setGlobalFilter] = useState('');
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+  const activeSort = sorting[0];
+  const { data: roleList, isLoading, error: rolesError, refetch: refetchRoles } = useRolesQuery({
+    page: pagination.pageIndex + 1,
+    pageSize: pagination.pageSize,
+    search: globalFilter,
+    sortOrder: activeSort ? (activeSort.desc ? 'desc' : 'asc') : undefined,
+  });
+
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, []);
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
 
@@ -286,7 +298,13 @@ export default function ManajemenPeranPage() {
 
             {info.row.original.id !== '11111111-1111-1111-1111-000000000001' && (
               <button
-                onClick={() => deleteRoleMutation.mutate(info.row.original.id)}
+                onClick={() => deleteRoleMutation.mutate(info.row.original.id, {
+                  onSuccess: () => {
+                    if (roleList?.roles.length === 1) {
+                      setPagination((current) => ({ ...current, pageIndex: Math.max(0, current.pageIndex - 1) }));
+                    }
+                  },
+                })}
                 disabled={deleteRoleMutation.isPending}
                 className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
                 title="Hapus Role"
@@ -298,27 +316,23 @@ export default function ManajemenPeranPage() {
         )
       }
     ],
-    [deleteRoleMutation]
+    [deleteRoleMutation, roleList?.roles.length]
   );
 
   const table = useReactTable({
-    data: roles,
+    data: roleList?.roles ?? [],
     columns,
-    state: {
-      globalFilter,
-      sorting
+    state: { sorting, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: roleList?.pagination.total ?? 0,
+    onPaginationChange: setPagination,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
 
   return (
@@ -341,12 +355,7 @@ export default function ManajemenPeranPage() {
 
         <div className="flex items-center gap-2 ml-auto w-full sm:w-auto">
           <div className="w-full sm:w-64">
-            <Input
-              icon={Search}
-              placeholder="Cari peran, deskripsi..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-            />
+            <SearchInput placeholder="Cari peran, deskripsi..." onSearch={handleSearch} />
           </div>
 
           <Button variant="primary" size="sm" onClick={() => setIsFormOpen(!isFormOpen)} className="shadow-xs text-xs font-bold h-9 px-4 rounded-xl shrink-0">
@@ -358,6 +367,13 @@ export default function ManajemenPeranPage() {
       {/* TanStack Table dengan Skeleton State */}
       {isLoading ? (
         <SkeletonTable rows={5} />
+      ) : rolesError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {rolesError.message}
+          <button type="button" onClick={() => void refetchRoles()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
           <div className="overflow-x-auto">
@@ -471,12 +487,11 @@ export default function ManajemenPeranPage() {
                           return (
                             <Label
                               key={item.key}
-                            contentClassName="flex min-w-0 items-center gap-2"
-                              className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
-                                isChecked
+                              contentClassName="flex min-w-0 items-center gap-2"
+                              className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${isChecked
                                   ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                              }`}
+                                }`}
                             >
                               <Checkbox
                                 checked={isChecked}
@@ -579,11 +594,10 @@ export default function ManajemenPeranPage() {
                           <Label
                             key={item.key}
                             contentClassName="flex min-w-0 items-center gap-2"
-                            className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
-                              isChecked
+                            className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${isChecked
                                 ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
                                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
+                              }`}
                           >
                             <Checkbox
                               checked={isChecked}
