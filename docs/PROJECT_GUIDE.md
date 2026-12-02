@@ -9,13 +9,23 @@ Mulai dari baris fitur yang sedang dikerjakan. Ikuti halaman dan hook ke API, la
 | Fitur | Halaman dan kode klien | API dan tabel |
 | --- | --- | --- |
 | Login dan profil | [login](../app/login/page.tsx), [useAuth](../src/hooks/useAuth.ts), [useAuthStore](../src/stores/useAuthStore.ts) | [API auth](../app/api/auth), `auth.users`, `auth.identities`, `public.users` |
-| Pengguna dan peran | [data pengguna](../app/data-pengguna/page.tsx), [manajemen peran](../app/manajemen-peran/page.tsx), [useAbility](../src/hooks/useAbility.ts) | [API users](../app/api/users), [API roles](../app/api/roles), `users`, `roles`, `permissions`, `role_permissions` |
+| Pengguna dan peran | [data pengguna](../app/data-pengguna/page.tsx), [manajemen peran](../app/manajemen-peran/page.tsx), [useAbility](../src/hooks/useAbility.ts) | [API users](../app/api/users), [API roles](../app/api/roles), [Dropdown peran](../app/api/dropdown/roles/route.ts), `users`, `roles`, `permissions`, `role_permissions` |
 | Data siswa, wali, guru, dan staf | [siswa](../app/data-siswa/page.tsx), [wali](../app/data-wali/page.tsx), [guru](../app/data-guru/page.tsx), [staf](../app/data-staff/page.tsx) | [API siswa](../app/api/siswa), [API wali](../app/api/wali), [API guru](../app/api/guru), [API staf](../app/api/staff), `students`, `parents`, `teachers`, `staff` |
 | Jadwal | [jadwal](../app/jadwal/page.tsx), [useJadwalQueries](../src/hooks/queries/useJadwalQueries.ts) | [API jadwal](../app/api/jadwal), `schedules`, `learning_groups`, `learning_group_members` |
 | Kelompok | [kelompok](../app/kelompok/page.tsx) | [API kelompok](../app/api/kelompok), `learning_groups`, `learning_group_members` |
 | Presensi dan jurnal | [presensi](../app/presensi/page.tsx), [usePresensiQueries](../src/hooks/queries/usePresensiQueries.ts) | [`/api/presensi`](../app/api/presensi/route.ts), [`/api/session-logs`](../app/api/session-logs/route.ts), `attendance_records`, `learning_sessions`, `schedules` |
 | Persetujuan evaluasi | [approval](../app/approval/page.tsx), [useApprovalQueries](../src/hooks/queries/useApprovalQueries.ts) | [`GET /api/approval`](../app/api/approval/route.ts), [`PUT /api/presensi/[id]`](../app/api/presensi/%5Bid%5D/route.ts), [`PATCH /api/presensi`](../app/api/presensi/route.ts), `learning_sessions`, `attendance_records`, `teachers` |
 | Honor guru | [penggajian](../app/penggajian/page.tsx), [useGuruQueries](../src/hooks/queries/useGuruQueries.ts) | [detail guru](../app/api/guru/%5Bid%5D/detail/route.ts), [`/api/payroll`](../app/api/payroll/route.ts), `payrolls`, `attendance_records`, `teachers` |
+
+## Daftar Data Pengguna
+
+Halaman Data Pengguna membaca `GET /api/users/list`. Jika `DATABASE_URL` disetel, handler memeriksa sesi Supabase dan izin `roles:manage`, lalu membaca PostgreSQL lewat Drizzle. Pakai koneksi PostgreSQL server dengan hak baca untuk tabel pengguna, peran, guru, wali, dan staf. Nama dari tabel entitas dipakai untuk tampilan saat nama profil masih kosong atau generik. Jika koneksi belum dikonfigurasi, daftar memakai handler Supabase lama. Data Guru tetap memakai `GET /api/users` untuk data supervisor. [Handler daftar](../app/api/users/list/route.ts)
+
+Endpoint daftar pengguna dan dropdown peran memakai format `{ success: true, data, meta? }` atau `{ success: false, error: { code, message } }`. Kode HTTP dan penanganan exception terpusat di [helper respons API](../src/lib/api-response.ts).
+
+Daftar pengguna menerima `page` (mulai dari 1), `pageSize` (default 10, maksimal 100), dan `search` untuk nama atau email. Respons sukses memuat `meta.pagination` dengan halaman, ukuran halaman, total hasil setelah filter, jumlah halaman, serta penanda halaman berikutnya dan sebelumnya.
+
+Perubahan peran dan status serta penghapusan profil aplikasi lewat `/api/users/[id]` memakai Drizzle dan memerlukan `DATABASE_URL` serta izin `roles:manage`. Perubahan profil terkait dan sinkronisasi email Supabase dijalankan dalam transaksi yang sama.
 
 ## Alur login dan hak akses
 

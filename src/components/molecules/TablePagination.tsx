@@ -15,15 +15,15 @@ export function TablePagination<TData>({
 }: TablePaginationProps<TData>) {
   const { pageIndex, pageSize } = table.getState().pagination;
   const totalPages = table.getPageCount();
-  const totalRows = table.getFilteredRowModel().rows.length;
+  const totalRows = table.getRowCount();
 
   return (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 px-3.5 py-2 bg-slate-50/90 border-t border-slate-200/80 text-xs font-semibold text-slate-600">
       {/* Total Rows Counter & Page Size Selector */}
       <div className="flex items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
         <span className="text-slate-500">
-          Menampilkan <strong className="text-slate-900">{totalRows > 0 ? pageIndex * pageSize + 1 : 0}</strong> -{' '}
-          <strong className="text-slate-900">{Math.min((pageIndex + 1) * pageSize, totalRows)}</strong> dari{' '}
+          Menampilkan <strong className="text-slate-900">{pageIndex * pageSize < totalRows ? pageIndex * pageSize + 1 : 0}</strong> -{' '}
+          <strong className="text-slate-900">{pageIndex * pageSize < totalRows ? Math.min((pageIndex + 1) * pageSize, totalRows) : 0}</strong> dari{' '}
           <strong className="text-emerald-800 font-bold">{totalRows}</strong> Data
         </span>
 

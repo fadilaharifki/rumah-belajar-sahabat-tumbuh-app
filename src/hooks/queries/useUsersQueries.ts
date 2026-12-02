@@ -1,3 +1,4 @@
+import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/stores/useToastStore';
 
@@ -41,8 +42,8 @@ export const useUsersQuery = (category?: string, roleId?: string, sortBy?: strin
 
       const queryString = params.toString() ? `?${params.toString()}` : '';
       const res = await fetch(`/api/users${queryString}`);
-      if (!res.ok) throw new Error('Gagal mengambil daftar pengguna');
       const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Gagal mengambil daftar pengguna.');
       return json.data || [];
     },
     staleTime: 0,
@@ -50,6 +51,32 @@ export const useUsersQuery = (category?: string, roleId?: string, sortBy?: strin
     refetchOnWindowFocus: true
   });
 };
+
+export function useUserListQuery({ category, search, page, pageSize, sortBy, sortOrder }: {
+  category: string;
+  search: string;
+  page: number;
+  pageSize: number;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (category !== 'all') params.set('category', category);
+  if (search) params.set('search', search);
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortOrder) params.set('sort_order', sortOrder);
+
+  return useQuery({
+    queryKey: ['users', 'list', params.toString()],
+    queryFn: async () => {
+      const response = await fetch(`/api/users/list?${params}`);
+      const result: ApiResponse<UserAccountItem[]> = await response.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!response.ok || !result.meta?.pagination) throw new Error('Gagal mengambil daftar pengguna.');
+      return { data: result.data, pagination: result.meta.pagination as Pagination };
+    },
+  });
+}
 
 // Custom Hook Mutation for Creating New User in Supabase Auth & DB
 export const useCreateUserMutation = () => {
@@ -74,7 +101,7 @@ export const useCreateUserMutation = () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success(`Akun Supabase Auth "${data?.full_name || 'pengguna'}" berhasil dibuat!`);
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal mendaftarkan akun pengguna!');
     }
   });
@@ -92,10 +119,9 @@ export const useUpdateUserMutation = () => {
         body: JSON.stringify({ role_id, status })
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal memperbarui akun pengguna!');
-      }
+      const result: ApiResponse<UserAccountItem> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok) throw new Error('Gagal memperbarui akun pengguna.');
 
       return { userId, role_id, status };
     },
@@ -107,7 +133,7 @@ export const useUpdateUserMutation = () => {
         toast.success('Peran pengguna berhasil diperbarui!');
       }
     },
-    onError: (err: any) => {
+    onError: (err) => {
       toast.error(err.message || 'Gagal memperbarui pengguna!');
     }
   });
