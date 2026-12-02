@@ -2,8 +2,9 @@ import type { Session } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { createIsolatedClient, supabase } from '@/lib/supabaseClient';
 
-const ACCESS_COOKIE = 'sahabat_tumbuh_access_token';
-const REFRESH_COOKIE = 'sahabat_tumbuh_refresh_token';
+import { ACCESS_COOKIE, REFRESH_COOKIE, VERSION_COOKIE, getSessionVersion, getVerifiedSessionVersion, signSessionVersion } from '@/lib/session-version';
+
+const REFRESH_MAX_AGE = 7 * 24 * 60 * 60;
 const COOKIE_OPTIONS = {
   httpOnly: true,
   sameSite: 'lax' as const,
@@ -11,31 +12,35 @@ const COOKIE_OPTIONS = {
   path: '/'
 };
 
-export async function setSessionCookies(session: Session) {
+export async function setSessionCookies(session: Session, verifiedVersion?: string) {
   const cookieStore = await cookies();
+  const proof = signSessionVersion(verifiedVersion ?? await getSessionVersion(), session.access_token, session.refresh_token);
   cookieStore.set(ACCESS_COOKIE, session.access_token, { ...COOKIE_OPTIONS, maxAge: session.expires_in });
-  cookieStore.set(REFRESH_COOKIE, session.refresh_token, { ...COOKIE_OPTIONS, maxAge: 7 * 24 * 60 * 60 });
+  cookieStore.set(REFRESH_COOKIE, session.refresh_token, { ...COOKIE_OPTIONS, maxAge: REFRESH_MAX_AGE });
+  cookieStore.set(VERSION_COOKIE, proof, { ...COOKIE_OPTIONS, maxAge: REFRESH_MAX_AGE });
 }
 
 export async function clearSessionCookies() {
   const cookieStore = await cookies();
   cookieStore.delete(ACCESS_COOKIE);
   cookieStore.delete(REFRESH_COOKIE);
+  cookieStore.delete(VERSION_COOKIE);
 }
 
 export async function getSessionClient() {
   const cookieStore = await cookies();
   const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
-  if (accessToken) return createIsolatedClient(accessToken);
-
   const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
   if (!refreshToken) return null;
+  const version = await getVerifiedSessionVersion(cookieStore.get(VERSION_COOKIE)?.value, accessToken, refreshToken);
+  if (!version) return null;
+  if (accessToken) return createIsolatedClient(accessToken);
 
   const auth = createIsolatedClient().auth;
   const { data, error } = await auth.refreshSession({ refresh_token: refreshToken });
   if (error || !data.session) return null;
 
-  await setSessionCookies(data.session);
+  await setSessionCookies(data.session, version);
   return createIsolatedClient(data.session.access_token);
 }
 
@@ -44,6 +49,8 @@ export async function getWritableSessionClient() {
   const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
   const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
   if (!refreshToken) return null;
+  const version = await getVerifiedSessionVersion(cookieStore.get(VERSION_COOKIE)?.value, accessToken, refreshToken);
+  if (!version) return null;
 
   const client = createIsolatedClient();
   const { data, error } = accessToken
@@ -51,7 +58,7 @@ export async function getWritableSessionClient() {
     : await client.auth.refreshSession({ refresh_token: refreshToken });
   if (error) throw error;
   if (!data.session || !data.user) return null;
-  if (accessToken !== data.session.access_token) await setSessionCookies(data.session);
+  if (accessToken !== data.session.access_token || refreshToken !== data.session.refresh_token) await setSessionCookies(data.session, version);
   return { client, user: data.user };
 }
 

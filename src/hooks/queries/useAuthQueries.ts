@@ -13,6 +13,7 @@ export function useSessionProfileQuery(userId?: string) {
     enabled: Boolean(userId),
     staleTime: 5 * 60 * 1000,
     retry: false,
+    refetchOnWindowFocus: 'always',
     queryFn: async () => {
       const response = await fetch('/api/auth/me');
       if (response.status === 401 || response.status === 403) return null;

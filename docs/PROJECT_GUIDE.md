@@ -25,6 +25,13 @@ Login, sesi dan perubahan kata sandi memakai Supabase Auth. `GET /api/auth/me` m
 
 Migrasi `37` membatasi RPC pengelolaan email dan reset kata sandi lama ke jalur server. API admin yang memakai koneksi PostgreSQL server tetap menggunakan fungsi tersebut.
 
+Pemeriksaan sesi membaca `auth.session_version` dari `app_settings`. Di Vercel production, ID deploy ikut dipakai ketika System Environment Variables aktif. Perubahan salah satunya meminta pengguna dengan sesi lama login ulang. Untuk menguji, login, ubah nilai setting dari JSON string `"1.0.0"` ke `"1.0.1"` di database pengembangan, lalu muat ulang halaman. Cookie ditandatangani dengan `SESSION_SIGNING_SECRET` bila disetel, atau dengan `DATABASE_URL`.
+
+
+## Pengaturan aplikasi
+
+[Migrasi `38`](../supabase/migrations/38_create_app_settings.sql) menyiapkan tabel `app_settings` dengan satu baris per key. Backend memakai [`getAppSetting`](../src/lib/app-settings.ts) untuk membaca dan memvalidasi nilai JSON lewat koneksi Drizzle. Nilai bawaan mematikan pembuatan draf AI dan menetapkan masa berlaku tautan laporan baru selama tujuh hari, dan menyimpan `auth.session_version` dengan nilai awal `"1.0.0"`. Terapkan migrasi ini sebelum menjalankan versi aplikasi yang membaca setting sesi. Kredensial tetap di environment server. Panel pengaturan admin masuk tahap tersendiri.
+
 ## Daftar Data Pengguna
 
 Halaman Data Pengguna membaca `GET /api/users/list`. Jika `DATABASE_URL` disetel, handler memeriksa sesi Supabase dan izin `roles:manage`, lalu membaca PostgreSQL lewat Drizzle. Pakai koneksi PostgreSQL server dengan hak baca untuk tabel pengguna, peran, guru, wali, dan staf. Nama dari tabel entitas dipakai untuk tampilan saat nama profil masih kosong atau generik. Jika koneksi belum dikonfigurasi, daftar memakai handler Supabase lama. Daftar Guru menyertakan nama supervisor dari relasi `teachers.supervisor_id`. Form Tambah dan Edit Guru memuat pilihan dari `GET /api/dropdown/supervisor` saat dibuka. [Handler daftar](../app/api/users/list/route.ts)
