@@ -37,6 +37,10 @@ Perubahan peran dan status serta penghapusan profil aplikasi lewat `/api/users/[
 
 API Manajemen Peran memerlukan sesi aktif, izin `roles:manage`, dan `DATABASE_URL`. Daftar peran dan izin dibaca dari `roles` dan `role_permissions`. `GET /api/roles` menerima `page`, `pageSize`, `search` (nama atau deskripsi), dan pengurutan nama. Respons memuat `meta.pagination`. Peran bawaan disiapkan lewat migrasi SQL. Penyimpanan peran dan izin berjalan dalam satu transaksi. [API roles](../app/api/roles)
 
+[Migrasi `39`](../supabase/migrations/39_copy_permissions_to_english_keys.sql) menambahkan key izin berbahasa Inggris dan menyalin pemberian izin dari role yang sudah ada, termasuk role custom. Label dan grup menu tetap memakai nilai asal. API, UI, dan RPC masih memakai key lama selama transisi. Saat beralih ke key baru, selaraskan kembali perubahan izin yang terjadi setelah penyalinan agar pemberian dan pencabutan izin tetap akurat.
+
+[Migrasi `40`](../supabase/migrations/40_register_own_read_permissions.sql) mendaftarkan izin baca terbatas untuk Wali, Siswa, Staf, Jadwal, Penggajian, dan Presensi. Izin `teachers:read_own` sudah berasal dari migrasi `35` dan penyalinan di migrasi `39`. Pemberian izin per role dan pembatasan baris di API/RPC diterapkan saat masing-masing modul beralih ke key baru.
+
 ## Data Siswa
 
 API Siswa memakai Drizzle dan respons standar. `GET /api/students` menerima `page`, `pageSize`, `search`, dan `status` (`all`, `active`, `inactive`, atau `archived`). Respons memuat `meta.pagination` serta `meta.counts`. Detail tersedia di `/api/students/[id]/detail` dan tarif di `/api/students/[id]/rates`. Label status di UI tetap bahasa Indonesia. Migrasi `36` mengganti nilai enum PostgreSQL menjadi `active` dan `inactive`, serta memperbarui fungsi Kelompok dan sinkronisasi jadwal. Rilis perubahan backend bersama migrasi ini. Desktop memakai tabel berpaginasi dan HP memuat kartu bertahap dengan filter yang sama. Akun Wali hanya melihat siswa yang terhubung melalui `parents.user_id`. Pembuatan siswa dan wali baru berjalan dalam satu transaksi. Tarif tetap memeriksa izin lewat RPC `can_manage_session_honor` dengan sesi pengguna.
