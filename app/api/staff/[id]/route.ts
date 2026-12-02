@@ -1,180 +1,86 @@
-import { NextResponse } from 'next/server';
+import { sql, type SQL } from 'drizzle-orm';
+import { apiError, apiSuccess } from '@/lib/api-response';
+import { getDatabase } from '@/lib/database';
 import { getGuaranteedUniqueEmail } from '@/utils/emailUtils';
-import { supabase, supabaseAuthAdmin } from '@/lib/supabaseClient';
+import { deleteStaff, readStaffInput, resetStaffPassword, runStaffRequest, uuidPattern } from '../shared';
 
-const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
-);
+type Context = { params: Promise<{ id: string }> };
+type Staff = { id: string; user_id: string | null; email: string; name: string };
 
-// PUT /api/staff/[id] - Update staff member details, avatar_url, OR Reset Password
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
+export async function PUT(request: Request, { params }: Context) {
+  return runStaffRequest('PUT /api/staff/[id]', 'staff:update', async () => {
     const { id } = await params;
-    const body = await request.json();
-    const { name, email, phone, avatar_url, role_title, reset_password } = body;
+    if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'ID staf tidak valid.');
+    const input = await readStaffInput(request);
+    if (input instanceof Response) return input;
+    const { name, email, phone, avatarUrl, roleTitle, status, resetPassword } = input;
 
-    if (isSupabaseConfigured) {
-      const { data: staffData } = await supabase
-        .from('staff')
-        .select('email, name')
-        .eq('id', id)
-        .maybeSingle();
-
-      const rawTargetEmail = email || staffData?.email;
-      const staffEmail = await getGuaranteedUniqueEmail(
-        rawTargetEmail,
-        name || staffData?.name || 'staff',
-        'staff',
-        undefined,
-        staffData?.email
-      );
-
-      // 1. Reset Password Action via PostgreSQL RPC (Zero session hijacking!)
-      if (reset_password && staffEmail) {
-        const newRandomPassword = `Stf${Math.random().toString(36).slice(-6)}!`;
-
-        const { error: rpcErr } = await supabase.rpc('reset_user_password', {
-          target_email: staffEmail,
-          new_password: newRandomPassword
-        });
-
-        if (rpcErr) {
-          console.warn('RPC reset_user_password error:', rpcErr.message);
-        }
-
-        return NextResponse.json({
-          success: true,
-          new_password: newRandomPassword,
-          email: staffEmail,
-          name: staffData?.name,
-          message: `Password staff berhasil di-reset!`
-        });
+    return getDatabase().transaction(async (tx) => {
+      const [staff] = await tx.execute<Staff>(sql`
+        select id, user_id, email, name from public.staff where id = ${id} for update
+      `);
+      if (!staff) return apiError('NOT_FOUND', 'Staf tidak ditemukan.');
+      if (resetPassword) {
+        const password = await resetStaffPassword(tx, staff.email);
+        return apiSuccess({ new_password: password, email: staff.email, name: staff.name });
       }
 
-      // 2. Normal Staff Update Action
-      const updateData: Record<string, any> = {};
-      if (name) updateData.name = name;
-      if (email) updateData.email = email;
-      if (phone) updateData.phone = phone;
-      if (avatar_url !== undefined && avatar_url !== '') updateData.avatar_url = avatar_url;
-      if (role_title) updateData.role_title = role_title;
+      const staffUpdates: SQL[] = [];
+      const userUpdates: SQL[] = [];
+      if (name) {
+        staffUpdates.push(sql`name = ${name}`);
+        userUpdates.push(sql`full_name = ${name}`);
+      }
+      const targetEmail = email
+        ? await getGuaranteedUniqueEmail(email, name || staff.name, 'staff', staff.user_id ?? undefined, staff.email)
+        : undefined;
+      if (targetEmail) {
+        staffUpdates.push(sql`email = ${targetEmail}`);
+        userUpdates.push(sql`email = ${targetEmail}`);
+      }
+      if (phone) {
+        staffUpdates.push(sql`phone = ${phone}`);
+        userUpdates.push(sql`phone = ${phone}`);
+      }
+      if (avatarUrl !== undefined) {
+        staffUpdates.push(sql`avatar_url = ${avatarUrl}`);
+        userUpdates.push(sql`avatar_url = ${avatarUrl}`);
+      }
+      if (roleTitle) staffUpdates.push(sql`role_title = ${roleTitle}`);
+      if (status) {
+        staffUpdates.push(sql`status = ${status}`);
+        userUpdates.push(sql`status = ${status}`);
+      }
+      if (!staffUpdates.length) return apiError('VALIDATION_ERROR', 'Tidak ada perubahan data staf.');
 
-      // Sync to public.users (Data Pengguna) & Auth Users
-      const userUpdatePayload: Record<string, any> = {};
-      if (name) userUpdatePayload.full_name = name;
-      if (email) userUpdatePayload.email = staffEmail;
-      if (avatar_url !== undefined && avatar_url !== '') userUpdatePayload.avatar_url = avatar_url;
-
-      if (Object.keys(userUpdatePayload).length > 0) {
-        if (staffData?.email) {
-          await supabase.from('users').update(userUpdatePayload).eq('email', staffData.email);
-        } else if (staffEmail) {
-          await supabase.from('users').update(userUpdatePayload).eq('email', staffEmail);
-        }
+      if (userUpdates.length) {
+        const [linked] = await tx.execute<{ id: string }>(sql`
+          update public.users set ${sql.join(userUpdates, sql`, `)}
+          where ${staff.user_id ? sql`id = ${staff.user_id}` : sql`email = ${staff.email} and category = 'Staff'`}
+          returning id
+        `);
+        if (!staff.user_id && linked) staffUpdates.push(sql`user_id = ${linked.id}`);
       }
 
-      // Sync email update to Supabase Auth user & public.users via RPC function
-      if (email && staffData?.email && staffData.email.toLowerCase() !== staffEmail.toLowerCase()) {
-        // A. Primary SQL RPC sync to auth.users in Supabase Authentication
-        const { error: rpcSyncErr } = await supabase.rpc('sync_user_email', {
-          old_email: staffData.email,
-          new_email: staffEmail,
-          new_name: name || staffData.name
-        });
-
-        if (rpcSyncErr) {
-          console.warn('RPC sync_user_email note:', rpcSyncErr.message);
-        }
-
-        // B. Secondary Admin Auth API sync
-        try {
-          const { data: userList } = await supabaseAuthAdmin.auth.admin.listUsers();
-          const targetAuthUser = userList?.users?.find(
-            (u) => u.email?.toLowerCase() === staffData.email.toLowerCase()
-          );
-          if (targetAuthUser) {
-            await supabaseAuthAdmin.auth.admin.updateUserById(targetAuthUser.id, {
-              email: staffEmail,
-              email_confirm: true,
-              user_metadata: { full_name: name || staffData.name }
-            });
-          }
-        } catch (authErr: any) {
-          console.warn('Admin Auth email update note:', authErr.message);
-        }
+      const [updated] = await tx.execute(sql`
+        update public.staff set ${sql.join(staffUpdates, sql`, `)} where id = ${id} returning *
+      `);
+      if (targetEmail && targetEmail !== staff.email.toLowerCase()) {
+        const [result] = await tx.execute<{ synced: boolean }>(sql`
+          select public.sync_user_email(${staff.email}, ${targetEmail}, ${name || staff.name}) as synced
+        `);
+        if (!result?.synced) throw new Error('Sinkronisasi email Supabase gagal.');
       }
-
-      let { data, error } = await supabase
-        .from('staff')
-        .update(updateData)
-        .eq('id', id)
-        .select()
-        .single();
-
-      // Fallback if avatar_url column is not yet created in public.staff schema
-      if (error && error.message?.includes('avatar_url')) {
-        delete updateData.avatar_url;
-        const fallback = await supabase
-          .from('staff')
-          .update(updateData)
-          .eq('id', id)
-          .select()
-          .single();
-        data = fallback.data;
-        error = fallback.error;
-      }
-
-      if (error) throw error;
-
-      return NextResponse.json({
-        success: true,
-        data,
-        message: 'Data staff berhasil diperbarui.'
-      });
-    }
-
-    if (reset_password) {
-      const mockNewPass = `Stf${Math.random().toString(36).slice(-6)}!`;
-      return NextResponse.json({ success: true, new_password: mockNewPass, message: 'Password reset (mock mode)' });
-    }
-
-    return NextResponse.json({ success: true, message: 'Data staff updated (mock mode)' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+      return apiSuccess(updated);
+    });
+  });
 }
 
-// DELETE /api/staff/[id] - Remove staff member & cascade delete user account
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
+export async function DELETE(_request: Request, { params }: Context) {
+  return runStaffRequest('DELETE /api/staff/[id]', 'staff:delete', async () => {
     const { id } = await params;
-
-    if (isSupabaseConfigured) {
-      const { data: staffData } = await supabase
-        .from('staff')
-        .select('user_id, email')
-        .eq('id', id)
-        .maybeSingle();
-
-      const { error } = await supabase.from('staff').delete().eq('id', id);
-      if (error) throw error;
-
-      if (staffData?.user_id) {
-        await supabase.from('users').delete().eq('id', staffData.user_id);
-      } else if (staffData?.email) {
-        await supabase.from('users').delete().eq('email', staffData.email);
-      }
-    }
-
-    return NextResponse.json({ success: true, message: 'Data staff dan akun pengguna berhasil dihapus.' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-  }
+    if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'ID staf tidak valid.');
+    const [deleted] = await deleteStaff([id]);
+    return deleted ? apiSuccess(deleted) : apiError('NOT_FOUND', 'Staf tidak ditemukan.');
+  });
 }

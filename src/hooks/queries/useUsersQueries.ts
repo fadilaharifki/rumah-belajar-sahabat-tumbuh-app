@@ -128,6 +128,7 @@ export const useUpdateUserMutation = () => {
     },
     onSuccess: ({ status }) => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
       if (status) {
         toast.info(`Status akun diperbarui menjadi "${status}"`);
       } else {

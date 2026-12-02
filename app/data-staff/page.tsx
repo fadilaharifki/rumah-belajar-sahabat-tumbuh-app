@@ -1,17 +1,15 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
+  PaginationState,
   SortingState
 } from '@tanstack/react-table';
-import { ShieldCheck, Users, Plus, Search, Mail, Phone, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, X, Key, Copy, Check, AlertTriangle, UserPlus, CheckSquare } from 'lucide-react';
+import { Users, Plus, Mail, Phone, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, Key, Copy, Check, AlertTriangle, UserPlus, CheckSquare } from 'lucide-react';
 import {
   useStaffQuery,
   useCreateStaffMutation,
@@ -20,7 +18,6 @@ import {
   useBulkDeleteStaffMutation,
   ManagementStaffItem
 } from '@/hooks/queries/useStaffQueries';
-import { useRoleStore } from '@/stores/useRoleStore';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
 import { Checkbox } from '@/components/atoms/Checkbox';
@@ -28,22 +25,38 @@ import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
 import { Input } from '@/components/atoms/Input';
+import { WhatsAppInput, toWhatsAppDigits } from '@/components/atoms/WhatsAppInput';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 
+const emptyStaff: ManagementStaffItem[] = [];
+
 export default function DataStaffPage() {
-  const { roles } = useRoleStore();
   const { can } = useAbility();
 
+  const [globalFilter, setGlobalFilter] = useState('');
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [sorting, setSorting] = useState<SortingState>([]);
   const activeSortBy = sorting[0]?.id;
   const activeSortOrder = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
 
   // TanStack Query Hooks for Staff with BE sorting
-  const { data: staffList = [], isLoading } = useStaffQuery(activeSortBy, activeSortOrder);
+  const { data: staffResult, isLoading, error: staffError, refetch: refetchStaff } = useStaffQuery({
+    page: pagination.pageIndex + 1,
+    pageSize: pagination.pageSize,
+    search: globalFilter,
+    sortBy: activeSortBy,
+    sortOrder: activeSortOrder,
+  });
+  const staffList = staffResult?.staff ?? emptyStaff;
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, []);
   const createStaffMutation = useCreateStaffMutation();
   const updateStaffMutation = useUpdateStaffMutation();
   const deleteStaffMutation = useDeleteStaffMutation();
@@ -53,12 +66,11 @@ export default function DataStaffPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
 
-  const toggleSelectAll = (allList: ManagementStaffItem[]) => {
-    if (selectedIds.length === allList.length && allList.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(allList.map((s) => s.id));
-    }
+  const toggleSelectAll = (pageStaff: ManagementStaffItem[]) => {
+    const pageIds = pageStaff.map(({ id }) => id);
+    setSelectedIds((current) => pageIds.every((id) => current.includes(id))
+      ? current.filter((id) => !pageIds.includes(id))
+      : [...new Set([...current, ...pageIds])]);
   };
 
   const toggleSelectOne = (id: string) => {
@@ -67,7 +79,6 @@ export default function DataStaffPage() {
     );
   };
 
-  const [globalFilter, setGlobalFilter] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<ManagementStaffItem | null>(null);
 
@@ -93,20 +104,19 @@ export default function DataStaffPage() {
   const handleStaffSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const res: any = await createStaffMutation.mutateAsync({
+    const res = await createStaffMutation.mutateAsync({
       name: mName,
       email: mEmail,
       phone: mPhone,
       avatar_url: mAvatarUrl,
-      role_title: 'Staff Administrasi & Keuangan',
-      role_id: '44444444-4444-4444-4444-000000000004'
+      role_title: 'Staff Administrasi & Keuangan'
     });
 
-    const generatedPassword = res?.data?.generated_password || res?.generated_password || 'Stf' + Math.random().toString(36).slice(-6) + '!';
+    const generatedPassword = res.data.generated_password;
 
     setCreatedAccountInfo({
       name: mName,
-      email: mEmail,
+      email: res.data.email,
       pass: generatedPassword,
       title: 'Akun Supabase Berhasil Dibuat!'
     });
@@ -123,15 +133,16 @@ export default function DataStaffPage() {
     const staff = resetTargetStaff;
     setResetTargetStaff(null);
 
-    const res: any = await updateStaffMutation.mutateAsync({
+    const res = await updateStaffMutation.mutateAsync({
       id: staff.id,
       reset_password: true
     });
 
-    const newPass = res?.new_password || res?.data?.new_password || 'Stf' + Math.random().toString(36).slice(-6) + '!';
+    const newPass = res.data.new_password;
+    if (!newPass) return;
     setCreatedAccountInfo({
       name: staff.name,
-      email: staff.email,
+      email: res.data.email,
       pass: newPass,
       title: 'Password Berhasil Di-reset!'
     });
@@ -142,6 +153,10 @@ export default function DataStaffPage() {
     const id = deleteTargetStaff.id;
     setDeleteTargetStaff(null);
     await deleteStaffMutation.mutateAsync(id);
+    setSelectedIds((current) => current.filter((selected) => selected !== id));
+    if (staffList.length === 1) {
+      setPagination((current) => ({ ...current, pageIndex: Math.max(0, current.pageIndex - 1) }));
+    }
   };
 
   const handleCopyPassword = () => {
@@ -155,7 +170,7 @@ export default function DataStaffPage() {
     setEditingStaff(staff);
     setEditName(staff.name);
     setEditEmail(staff.email);
-    setEditPhone(staff.phone);
+    setEditPhone(toWhatsAppDigits(staff.phone ?? ''));
     setEditAvatarUrl(staff.avatar_url || '');
     setEditRoleTitle(staff.role_title || staff.role_name || '');
   };
@@ -184,8 +199,8 @@ export default function DataStaffPage() {
         id: 'select',
         header: () => (
           <Checkbox
-            aria-label="Pilih semua baris"
-            checked={staffList.length > 0 && selectedIds.length === staffList.length}
+            aria-label="Pilih semua staf di halaman ini"
+            checked={staffList.length > 0 && staffList.every(({ id }) => selectedIds.includes(id))}
             onChange={() => toggleSelectAll(staffList)}
           />
         ),
@@ -266,8 +281,7 @@ export default function DataStaffPage() {
         accessorKey: 'role_name',
         header: 'Assigned Role (Peran)',
         cell: (info) => {
-          const matchedRole = roles.find((r) => r.id === info.row.original.role_id);
-          const roleLabel = matchedRole?.name || info.getValue() as string;
+          const roleLabel = info.row.original.role_name;
           return (
             <Badge
               variant={info.row.original.role_id === '11111111-1111-1111-1111-000000000001' ? 'amber' : 'emerald'}
@@ -319,27 +333,23 @@ export default function DataStaffPage() {
     );
     return cols;
   },
-    [roles, deleteStaffMutation, can, isBulkMode, selectedIds, staffList]
+    [deleteStaffMutation, can, isBulkMode, selectedIds, staffList]
   );
 
   const table = useReactTable({
     data: staffList,
     columns,
-    state: {
-      globalFilter,
-      sorting
+    state: { sorting, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: staffResult?.pagination.total ?? 0,
+    onPaginationChange: setPagination,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
 
   return (
@@ -362,12 +372,7 @@ export default function DataStaffPage() {
 
         <div className="flex flex-col md:flex-row items-center gap-2 ml-auto w-full sm:w-auto">
           <div className="w-full sm:w-64">
-            <Input
-              icon={Search}
-              placeholder="Cari staff, email, role..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-            />
+            <SearchInput placeholder="Cari nama, email, atau peran staf…" onSearch={handleSearch} />
           </div>
 
           {can('create', 'staff') && (
@@ -567,8 +572,8 @@ export default function DataStaffPage() {
             </div>
 
             <div>
-              <Label required>No. WhatsApp / HP</Label>
-              <Input required value={mPhone} onChange={(e) => setMPhone(e.target.value)} placeholder="081998877665" />
+              <Label htmlFor="new-staff-phone" required>No. WhatsApp / HP</Label>
+              <WhatsAppInput id="new-staff-phone" required value={mPhone} onChange={setMPhone} placeholder="081998877665" />
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
@@ -610,8 +615,8 @@ export default function DataStaffPage() {
             </div>
 
             <div>
-              <Label required>No. WhatsApp / HP</Label>
-              <Input required value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+              <Label htmlFor="edit-staff-phone" required>No. WhatsApp / HP</Label>
+              <WhatsAppInput id="edit-staff-phone" required value={editPhone} onChange={setEditPhone} />
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
@@ -631,6 +636,13 @@ export default function DataStaffPage() {
       {/* TanStack Table dengan Pagination & Skeleton State */}
       {isLoading ? (
         <SkeletonTable rows={4} />
+      ) : staffError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {staffError.message}
+          <button type="button" onClick={() => void refetchStaff()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
           <div className="overflow-x-auto">
@@ -705,6 +717,7 @@ export default function DataStaffPage() {
               disabled={bulkDeleteStaffMutation.isPending}
               onClick={async () => {
                 await bulkDeleteStaffMutation.mutateAsync(selectedIds);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
                 setSelectedIds([]);
                 setIsBulkDeleteModalOpen(false);
               }}

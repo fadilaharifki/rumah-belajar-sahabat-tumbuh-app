@@ -107,6 +107,7 @@ export const useUpdateRoleMutation = () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: roleOptionsQueryKey });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
       toast.success('Data peran & ability berhasil diperbarui!');
     },
     onError: (err) => {
@@ -135,6 +136,7 @@ export const useDeleteRoleMutation = () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: roleOptionsQueryKey });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
       toast.info('Role kustom berhasil dihapus.');
     },
     onError: (err) => {

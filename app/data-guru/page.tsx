@@ -29,6 +29,7 @@ import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
 import { Input } from '@/components/atoms/Input';
+import { WhatsAppInput, toWhatsAppDigits } from '@/components/atoms/WhatsAppInput';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
 import { SearchInput } from '@/components/molecules/SearchInput';
@@ -287,7 +288,7 @@ export default function DataGuruPage() {
     setEditingGuru(guru);
     setEditName(guru.name);
     setEditEmail(guru.email);
-    setEditPhone(guru.phone);
+    setEditPhone(toWhatsAppDigits(guru.phone ?? ''));
     setEditPhoto(guru.photo_url || guru.avatar_url || '');
     setEditSubjects(Array.isArray(guru.subjects) ? guru.subjects.join(', ') : 'Umum, Pendampingan');
     setEditSupervisorId(guru.supervisor_id || '');
@@ -745,7 +746,7 @@ export default function DataGuruPage() {
 
               <div>
                 <Label htmlFor="new-teacher-phone" required>No. WhatsApp / HP</Label>
-                <Input id="new-teacher-phone" required type="tel" inputMode="numeric" value={tPhone} onChange={(e) => setTPhone(e.target.value.replace(/\D/g, ''))} placeholder="081234567890" disabled={isUploadingPhoto} />
+                <WhatsAppInput id="new-teacher-phone" required value={tPhone} onChange={setTPhone} placeholder="081234567890" disabled={isUploadingPhoto} />
               </div>
 
               <div>
@@ -804,7 +805,7 @@ export default function DataGuruPage() {
 
               <div>
                 <Label htmlFor="edit-teacher-phone" required>No. WhatsApp / HP</Label>
-                <Input id="edit-teacher-phone" required type="tel" inputMode="numeric" value={editPhone} onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, ''))} disabled={isUploadingPhoto} />
+                <WhatsAppInput id="edit-teacher-phone" required value={editPhone} onChange={setEditPhone} disabled={isUploadingPhoto} />
               </div>
 
               <div>

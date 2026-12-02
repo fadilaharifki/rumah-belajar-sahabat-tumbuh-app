@@ -29,6 +29,10 @@ Perubahan peran dan status serta penghapusan profil aplikasi lewat `/api/users/[
 
 API Manajemen Peran memerlukan sesi aktif, izin `roles:manage`, dan `DATABASE_URL`. Daftar peran dan izin dibaca dari `roles` dan `role_permissions`. `GET /api/roles` menerima `page`, `pageSize`, `search` (nama atau deskripsi), dan pengurutan nama. Respons memuat `meta.pagination`. Peran bawaan disiapkan lewat migrasi SQL. Penyimpanan peran dan izin berjalan dalam satu transaksi. [API roles](../app/api/roles)
 
+## Data Staf
+
+`GET /api/staff` memakai Drizzle dengan izin `staff:read`. Daftar Data Staf mengirim `page`, `pageSize`, dan `search`, serta memakai `meta.pagination`. Nama peran dibaca dari relasi akun. Perubahan dan reset password memakai izin `staff:create`, `staff:update`, atau `staff:delete` sesuai operasi. Pembuatan dan perubahan staf serta akun terkait memakai transaksi PostgreSQL.
+
 ## Alur login dan hak akses
 
 Form login mengirim email dan kata sandi ke `POST /api/auth/login`. Handler memeriksa kredensial lewat Supabase Auth, mencari profil aplikasi di `public.users`, dan menolak profil berstatus `Nonaktif`. Responsnya berisi profil yang disimpan Zustand di `localStorage`. [Handler login](../app/api/auth/login/route.ts) · [Penyimpanan profil](../src/stores/useAuthStore.ts)
