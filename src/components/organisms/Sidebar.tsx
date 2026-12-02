@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
@@ -15,46 +15,88 @@ import {
   UserCog,
   Camera,
   ClipboardCheck,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   X,
-  Sprout
+  Sprout,
+  type LucideIcon
 } from 'lucide-react';
 import { useUIStore } from '@/stores/useUIStore';
 import { useAbility } from '@/hooks/useAbility';
-import { useApprovalListQuery } from '@/hooks/queries/useApprovalQueries';
+
+type NavigationSection = {
+  label: string | null;
+  items: {
+    name: string;
+    href: string;
+    icon: LucideIcon;
+    isVisible: boolean;
+  }[];
+};
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const { isSidebarOpen, isSidebarCollapsed, toggleSidebar, closeSidebar, toggleSidebarCollapse } = useUIStore();
   const { can } = useAbility();
+  const [closedSections, setClosedSections] = useState<Record<string, boolean>>({});
 
   const canApprove = can('approve', 'presensi');
-  const { data: approvalStats } = useApprovalListQuery({ status: 'PendingApproval' });
-  const pendingCount = canApprove ? (approvalStats?.counts?.pending || 0) : 0;
 
   const isRouteActive = (currentPath: string, href: string) => {
     if (href === '/') return currentPath === '/';
     return currentPath === href || currentPath.startsWith(href + '/');
   };
 
-  const navigation = [
-    { name: 'Dashboard', href: '/', icon: LayoutDashboard, isVisible: can('read', 'dashboard') },
-    { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove, badge: pendingCount },
-    { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'presensi') },
-    { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'jadwal') },
-    { name: 'Data Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
-    { name: 'Data Guru / Pengajar', href: '/data-guru', icon: UserCheck, isVisible: can('read', 'guru') },
-    { name: 'Data Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'siswa') },
-    { name: 'Data Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
-    { name: 'Data Staff Management', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
-    { name: 'Data Pengguna & Peran', href: '/data-pengguna', icon: UserCog, isVisible: can('manage', 'roles') },
-    { name: 'Rekap Penggajian', href: '/penggajian', icon: Calculator, isVisible: can('read', 'penggajian') },
-    { name: 'Manajemen Peran (RBAC)', href: '/manajemen-peran', icon: ShieldCheck, isVisible: can('manage', 'roles') },
-    { name: 'Pengaturan Profil', href: '/pengaturan', icon: Settings, isVisible: true },
+  const navigation: NavigationSection[] = [
+    {
+      label: null,
+      items: [
+        { name: 'Dashboard', href: '/', icon: LayoutDashboard, isVisible: can('read', 'dashboard') },
+      ],
+    },
+    {
+      label: 'Kegiatan Belajar',
+      items: [
+        { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'jadwal') },
+        { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'presensi') },
+        { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove },
+        { name: 'Data Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
+      ],
+    },
+    {
+      label: 'Data Master',
+      items: [
+        { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'siswa') },
+        { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
+        { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('read', 'guru') },
+        { name: 'Staf', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
+      ],
+    },
+    {
+      label: 'Keuangan',
+      items: [
+        { name: 'Rekap Penggajian', href: '/penggajian', icon: Calculator, isVisible: can('read', 'penggajian') },
+      ],
+    },
+    {
+      label: 'Administrasi',
+      items: [
+        { name: 'Data Pengguna', href: '/data-pengguna', icon: UserCog, isVisible: can('manage', 'roles') },
+        { name: 'Manajemen Peran', href: '/manajemen-peran', icon: ShieldCheck, isVisible: can('manage', 'roles') },
+      ],
+    },
+    {
+      label: 'Akun',
+      items: [
+        { name: 'Pengaturan Profil', href: '/pengaturan', icon: Settings, isVisible: true },
+      ],
+    },
   ];
 
-  const filteredNav = navigation.filter((item) => item.isVisible);
+  const visibleSections = navigation
+    .map((section) => ({ ...section, items: section.items.filter((item) => item.isVisible) }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <>
@@ -99,42 +141,58 @@ export const Sidebar: React.FC = () => {
           </div>
 
           {/* Navigation Links */}
-          <nav className="space-y-1">
-            {filteredNav.map((item) => {
-              const Icon = item.icon;
-              const isActive = isRouteActive(pathname, item.href);
+          <nav aria-label="Navigasi utama" className="space-y-3">
+            {visibleSections.map(({ label, items }, index) => {
+              const isOpen = !label || isSidebarCollapsed || !closedSections[label];
+              const hasActiveRoute = items.some((item) => isRouteActive(pathname, item.href));
+              const sectionId = `sidebar-section-${items[0].href.slice(1)}`;
               return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => closeSidebar()}
-                  title={isSidebarCollapsed ? item.name : undefined}
-                  className={`flex items-center gap-3 p-3 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                    isActive
-                      ? 'bg-emerald-600 text-amber-300 shadow-md shadow-emerald-200 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  } ${isSidebarCollapsed ? 'justify-center' : ''}`}
+                <div
+                  key={label ?? 'dashboard'}
+                  role={label ? 'group' : undefined}
+                  aria-label={label ?? undefined}
+                  className={`space-y-1 ${isSidebarCollapsed && index > 0 ? 'border-t border-slate-200 pt-3' : ''}`}
                 >
-                  <div className="relative shrink-0">
-                    <Icon className={`w-5 h-5 ${isActive ? 'text-amber-300' : 'text-slate-400'}`} />
-                    {isSidebarCollapsed && typeof item.badge === 'number' && item.badge > 0 && (
-                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full ring-2 ring-white" />
-                    )}
-                  </div>
-                  {!isSidebarCollapsed && (
-                    <div className="flex items-center justify-between flex-1 min-w-0">
-                      <span className="truncate">{item.name}</span>
-                      {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                          isActive ? 'bg-amber-300 text-emerald-950' : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
+                  {label && !isSidebarCollapsed && (
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={sectionId}
+                      onClick={() => setClosedSections((current) => ({
+                        ...current,
+                        [label]: !current[label],
+                      }))}
+                      className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-100 ${hasActiveRoute ? 'text-emerald-700' : 'text-slate-500'}`}
+                    >
+                      {label}
+                      <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${isOpen ? '' : '-rotate-90'}`} />
+                    </button>
                   )}
-                </Link>
+                  <div id={sectionId} hidden={!isOpen} className="space-y-1">
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = isRouteActive(pathname, item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => closeSidebar()}
+                          aria-label={isSidebarCollapsed ? item.name : undefined}
+                          title={isSidebarCollapsed ? item.name : undefined}
+                          className={`flex items-center gap-3 p-3 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                            isActive
+                              ? 'bg-emerald-600 text-amber-300 shadow-md shadow-emerald-200 font-semibold'
+                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          } ${isSidebarCollapsed ? 'justify-center' : ''}`}
+                        >
+                          <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-amber-300' : 'text-slate-400'}`} />
+                          {!isSidebarCollapsed && <span className="truncate">{item.name}</span>}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </nav>
