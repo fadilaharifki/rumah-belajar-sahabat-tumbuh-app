@@ -211,13 +211,13 @@ export function AddGroupMeetingGuest({ meeting, students, disabled }: {
   const queryClient = useQueryClient();
   const guest = useMutation({
     mutationFn: async (id: string) => {
-      const response = await fetch('/api/presensi', {
+      const response = await fetch('/api/attendance', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ category: 'group', id: meeting.id, addStudentId: id })
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Peserta tambahan gagal disimpan.');
+      if (!response.ok) throw new Error(body.error?.message || 'Peserta tambahan gagal disimpan.');
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['group-meetings'] });

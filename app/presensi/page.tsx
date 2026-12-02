@@ -492,8 +492,7 @@ export default function PresensiPage() {
   const handleApprove = async (item: PresensiItem) => {
     await approvalMutation.mutateAsync({
       id: item.id,
-      status: 'Valid',
-      approved_by: user?.id
+      status: 'Valid'
     });
   };
 
@@ -502,7 +501,6 @@ export default function PresensiPage() {
     await approvalMutation.mutateAsync({
       id: rejectModalTarget.id,
       status: 'Invalid',
-      approved_by: user?.id,
       approval_notes: rejectionReason
     });
     setRejectModalTarget(null);
