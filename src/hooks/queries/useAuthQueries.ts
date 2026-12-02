@@ -1,7 +1,27 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useAuthStore, UserProfile } from '@/stores/useAuthStore';
+import type { ApiResponse } from '@/lib/api-response';
+import { useAuthStore, type UserProfile } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
+
+type SessionProfile = { user: UserProfile; permissions: string[] };
+const sessionProfileKey = (userId?: string) => ['auth', 'me', userId] as const;
+
+export function useSessionProfileQuery(userId?: string) {
+  return useQuery({
+    queryKey: sessionProfileKey(userId),
+    enabled: Boolean(userId),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+    queryFn: async () => {
+      const response = await fetch('/api/auth/me');
+      if (response.status === 401 || response.status === 403) return null;
+      const result: ApiResponse<SessionProfile> = await response.json();
+      if (!result.success) throw new Error(result.error.message);
+      return result.data;
+    },
+  });
+}
 
 export interface LoginPayload {
   email: string;
@@ -11,7 +31,8 @@ export interface LoginPayload {
 // Custom TanStack Query Hook for Login Mutation
 export const useLoginMutation = () => {
   const router = useRouter();
-  const { setAuthUser } = useAuthStore();
+  const queryClient = useQueryClient();
+  const { setAuthUser, setUserPermissions } = useAuthStore();
 
   return useMutation({
     mutationFn: async ({ email, password }: LoginPayload) => {
@@ -21,7 +42,7 @@ export const useLoginMutation = () => {
         body: JSON.stringify({ email, password })
       });
 
-      let data: any = null;
+      let data: ApiResponse<SessionProfile>;
       try {
         data = await res.json();
       } catch {
@@ -32,18 +53,19 @@ export const useLoginMutation = () => {
         );
       }
 
-      if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Gagal masuk ke aplikasi!');
-      }
+      if (!data.success) throw new Error(data.error.message);
+      if (!res.ok) throw new Error('Gagal masuk ke aplikasi!');
 
-      return data.user as UserProfile;
+      return data.data;
     },
-    onSuccess: (user) => {
+    onSuccess: ({ user, permissions }) => {
+      queryClient.setQueryData(sessionProfileKey(user.id), { user, permissions });
       setAuthUser(user);
+      setUserPermissions(permissions);
       toast.success(`Selamat datang kembali, ${user.full_name}!`);
       router.push('/');
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || 'Email atau kata sandi tidak valid!');
     }
   });
@@ -52,6 +74,7 @@ export const useLoginMutation = () => {
 // Custom TanStack Query Hook for Logout Mutation
 export const useLogoutMutation = () => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { setAuthUser } = useAuthStore();
 
   return useMutation({
@@ -60,16 +83,18 @@ export const useLogoutMutation = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
-      try {
-        return await res.json();
-      } catch {
-        return { success: res.ok };
-      }
+      const result: ApiResponse<null> = await res.json();
+      if (!result.success) throw new Error(result.error.message);
+      if (!res.ok) throw new Error('Gagal keluar dari aplikasi.');
+      return result.data;
     },
     onSuccess: () => {
+      const userId = useAuthStore.getState().user?.id;
       setAuthUser(null);
+      if (userId) queryClient.removeQueries({ queryKey: sessionProfileKey(userId), exact: true });
       toast.info('Anda telah keluar dari aplikasi.');
       router.push('/login');
-    }
+    },
+    onError: (error: Error) => toast.error(error.message)
   });
 };

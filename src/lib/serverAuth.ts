@@ -39,6 +39,22 @@ export async function getSessionClient() {
   return createIsolatedClient(data.session.access_token);
 }
 
+export async function getWritableSessionClient() {
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
+  const refreshToken = cookieStore.get(REFRESH_COOKIE)?.value;
+  if (!refreshToken) return null;
+
+  const client = createIsolatedClient();
+  const { data, error } = accessToken
+    ? await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+    : await client.auth.refreshSession({ refresh_token: refreshToken });
+  if (error) throw error;
+  if (!data.session || !data.user) return null;
+  if (accessToken !== data.session.access_token) await setSessionCookies(data.session);
+  return { client, user: data.user };
+}
+
 export async function checkServerPermission(roleId: string, requiredPermission: string, client = supabase): Promise<boolean> {
   // Full access for Admin / Pemilik UUID
   if (roleId === '11111111-1111-1111-1111-000000000001' || roleId === 'role-admin' || roleId === 'admin') {

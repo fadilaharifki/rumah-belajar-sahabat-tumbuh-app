@@ -12,6 +12,7 @@ export interface UserProfile {
   teacher_id?: string;
   parent_id?: string;
   avatar_url?: string;
+  phone?: string;
 }
 
 export interface AuthState {

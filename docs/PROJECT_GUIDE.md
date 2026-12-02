@@ -19,6 +19,12 @@ Mulai dari baris fitur yang sedang dikerjakan. Ikuti halaman dan hook ke API, la
 
 Endpoint Approval, Guru, Dropdown, Pengguna, Staf, dan Peran memakai pesan API berbahasa Inggris. Status akun di kontrak API adalah `active` dan `inactive`. Filter kategori akun menerima `owner`, `teacher`, `staff`, dan `guardian`. Data yang tersimpan serta kunci izin RBAC tetap memakai skema saat ini.
 
+## Autentikasi dan profil
+
+Login, sesi dan perubahan kata sandi memakai Supabase Auth. `GET /api/auth/me` membaca profil, relasi guru atau wali, dan izin melalui Drizzle berdasarkan sesi. `PUT /api/auth/profile` mengubah profil akun aktif dari sesi dan menyinkronkan tabel terkait dalam satu transaksi. Perubahan email mengikuti konfirmasi Supabase Auth. Setelah dikonfirmasi, profil aplikasi disinkronkan pada login atau pemeriksaan sesi berikutnya.
+
+Migrasi `37` membatasi RPC pengelolaan email dan reset kata sandi lama ke jalur server. API admin yang memakai koneksi PostgreSQL server tetap menggunakan fungsi tersebut.
+
 ## Daftar Data Pengguna
 
 Halaman Data Pengguna membaca `GET /api/users/list`. Jika `DATABASE_URL` disetel, handler memeriksa sesi Supabase dan izin `roles:manage`, lalu membaca PostgreSQL lewat Drizzle. Pakai koneksi PostgreSQL server dengan hak baca untuk tabel pengguna, peran, guru, wali, dan staf. Nama dari tabel entitas dipakai untuk tampilan saat nama profil masih kosong atau generik. Jika koneksi belum dikonfigurasi, daftar memakai handler Supabase lama. Daftar Guru menyertakan nama supervisor dari relasi `teachers.supervisor_id`. Form Tambah dan Edit Guru memuat pilihan dari `GET /api/dropdown/supervisor` saat dibuka. [Handler daftar](../app/api/users/list/route.ts)
