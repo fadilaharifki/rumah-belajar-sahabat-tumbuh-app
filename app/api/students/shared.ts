@@ -5,7 +5,7 @@ import { checkServerPermission, getSessionClient } from '@/lib/serverAuth';
 
 export const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const waliRoleId = '33333333-3333-3333-3333-000000000003';
-type Permission = 'siswa:read' | 'siswa:create' | 'siswa:update' | 'siswa:delete' | 'rates';
+type Permission = 'students:read' | 'students:create' | 'students:update' | 'students:delete' | 'rates';
 type Scope = { waliUserId: string | null };
 
 export async function runStudentRequest(context: string, permission: Permission | null, action: (scope: Scope) => Promise<Response>) {

@@ -14,7 +14,7 @@ type Actor = {
 type Tx = Parameters<Parameters<ReturnType<typeof getDatabase>['transaction']>[0]>[0];
 
 export function can(actor: Actor, action: string) {
-  return actor.owner || actor.permissions.includes(`presensi:${action}`);
+  return actor.owner || actor.permissions.includes(`attendance:${action}`);
 }
 
 export function attendanceException(error: unknown) {

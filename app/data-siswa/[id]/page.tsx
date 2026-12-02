@@ -43,7 +43,7 @@ export default function DetailSiswaPage() {
 
   // TanStack Queries
   const { data: detailData, isLoading } = useSiswaDetailQuery(studentId);
-  const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'siswa'));
+  const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'students'));
   const submitSessionLogMutation = useSubmitSessionLogMutation();
 
   const [activeTab, setActiveTab] = useState<'progress' | 'presensi' | 'jadwal' | 'tarif'>('progress');
@@ -181,7 +181,7 @@ export default function DetailSiswaPage() {
 
   const canManageRates = user?.role === 'admin' || user?.role === 'staff';
   const canAddResult = user?.role === 'admin' || user?.role === 'staff' || user?.role === 'teacher';
-  const isJournalLocked = !can('bypass_schedule', 'presensi') &&
+  const isJournalLocked = !can('bypass_schedule', 'attendance') &&
     date < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 
   return (

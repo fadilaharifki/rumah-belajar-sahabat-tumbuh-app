@@ -33,8 +33,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   return runGuruRequest('GET /api/teachers/[id]/detail', async ({ client, profile, can }) => {
-    const canReadAll = await can('guru:read');
-    if (!canReadAll && !(await can('guru:read_own'))) {
+    const canReadAll = await can('teachers:read');
+    if (!canReadAll && !(await can('teachers:read_own'))) {
       return apiError('FORBIDDEN', 'You do not have permission to view teacher details.');
     }
     const { id } = await params;

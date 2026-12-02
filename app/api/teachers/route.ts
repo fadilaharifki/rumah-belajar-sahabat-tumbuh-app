@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 
     return apiPaginated(rows, { page, pageSize, total });
-  }, 'guru:list');
+  }, 'teachers:list');
 }
 
 export async function POST(request: Request) {
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       `);
       return apiSuccess({ ...teacher, status: toApiStatus(teacher.status), generated_password: password }, { status: 201 });
     });
-  }, 'guru:create');
+  }, 'teachers:create');
 }
 
 export async function DELETE(request: Request) {
@@ -93,5 +93,5 @@ export async function DELETE(request: Request) {
     }
     const deleted = await deleteGuru(ids);
     return apiSuccess({ ids: deleted.map(({ id }) => id) });
-  }, 'guru:delete');
+  }, 'teachers:delete');
 }

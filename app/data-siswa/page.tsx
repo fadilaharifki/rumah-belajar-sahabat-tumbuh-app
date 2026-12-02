@@ -97,7 +97,7 @@ export default function DataSiswaPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
   const { data: parents = [], isLoading: loadingGuardians, error: guardiansError, refetch: refetchGuardians } = useParentOptionsQuery(
-    (isFormOpen && can('create', 'siswa')) || (Boolean(editingStudent) && can('update', 'siswa'))
+    (isFormOpen && can('create', 'students')) || (Boolean(editingStudent) && can('update', 'students'))
   );
   const parentOptions = useMemo(() => parents.map((parent) => ({
     value: parent.id, label: parent.name,
@@ -370,14 +370,14 @@ export default function DataSiswaPage() {
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  if (!can('update', 'siswa')) return;
+                  if (!can('update', 'students')) return;
                   const nextStatus = st === 'Aktif' ? 'Nonaktif' : 'Aktif';
                   await updateSiswaMutation.mutateAsync({
                     id: info.row.original.id,
                     status: nextStatus
                   });
                 }}
-                disabled={updateSiswaMutation.isPending || !can('update', 'siswa')}
+                disabled={updateSiswaMutation.isPending || !can('update', 'students')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer border shadow-2xs group/btn ${st === 'Aktif'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400'
                   : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
@@ -408,7 +408,7 @@ export default function DataSiswaPage() {
           return (
             <div className="flex items-center justify-end gap-1">
               {isDeleted ? (
-                can('update', 'siswa') && (
+                can('update', 'students') && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -447,7 +447,7 @@ export default function DataSiswaPage() {
                     <Eye className="w-3.5 h-3.5 mr-1" /> Detail <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
                   </Button>
 
-                  {can('update', 'siswa') && (
+                  {can('update', 'students') && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -460,7 +460,7 @@ export default function DataSiswaPage() {
                     </button>
                   )}
 
-                  {can('delete', 'siswa') && (
+                  {can('delete', 'students') && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -526,7 +526,7 @@ export default function DataSiswaPage() {
             <SearchInput placeholder="Cari siswa, jenjang, wali…" onSearch={handleSearch} />
           </div>
 
-          {can('create', 'siswa') && (
+          {can('create', 'students') && (
             <div className="flex items-center gap-2 w-full">
               <div className='flex w-full'>
                 <Button
@@ -619,7 +619,7 @@ export default function DataSiswaPage() {
             >
               Batal Pilih
             </Button>
-            {can('delete', 'siswa') && (
+            {can('delete', 'students') && (
               <Button
                 variant="danger"
                 size="sm"
@@ -666,7 +666,7 @@ export default function DataSiswaPage() {
 
       {/* 2. REUSABLE MODAL: TAMBAH SISWA BIMBINGAN BARU */}
       <Modal
-        isOpen={isFormOpen && can('create', 'siswa')}
+        isOpen={isFormOpen && can('create', 'students')}
         onClose={() => setIsFormOpen(false)}
         title="Tambah Siswa Bimbingan Baru"
         icon={UserPlus}
@@ -921,7 +921,7 @@ export default function DataSiswaPage() {
             </div>
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-              {can('update', 'siswa') && (
+              {can('update', 'students') && (
                 <button
                   onClick={() => {
                     const target = diagnosaTargetStudent;
@@ -1057,14 +1057,14 @@ export default function DataSiswaPage() {
                               type="button"
                               onClick={async (e) => {
                                 e.stopPropagation();
-                                if (!can('update', 'siswa')) return;
+                                if (!can('update', 'students')) return;
                                 const nextStatus = std.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
                                 await updateSiswaMutation.mutateAsync({
                                   id: std.id,
                                   status: nextStatus
                                 });
                               }}
-                              disabled={updateSiswaMutation.isPending || !can('update', 'siswa')}
+                              disabled={updateSiswaMutation.isPending || !can('update', 'students')}
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer border ${std.status === 'Aktif'
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                                 : 'bg-slate-100 text-slate-700 border-slate-300'
@@ -1133,7 +1133,7 @@ export default function DataSiswaPage() {
 
                     <div className="flex items-center gap-1">
                       {std.is_deleted ? (
-                        can('update', 'siswa') && (
+                        can('update', 'students') && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -1149,7 +1149,7 @@ export default function DataSiswaPage() {
                         )
                       ) : (
                         <>
-                          {can('update', 'siswa') && (
+                          {can('update', 'students') && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1162,7 +1162,7 @@ export default function DataSiswaPage() {
                             </button>
                           )}
 
-                          {can('delete', 'siswa') && (
+                          {can('delete', 'students') && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();

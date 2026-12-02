@@ -45,7 +45,7 @@ export function CheckInDialog({ mobile, onClose, onSaved }: {
 }) {
   const { user } = useAuthStore();
   const { can } = useAbility();
-  const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'presensi'));
+  const { data: teachers = [] } = useGuruOptionsQuery(can('read', 'attendance'));
   const { data: allSchedules = [], isPending: isSchedulePending } = useJadwalQuery();
 
   // Resolved teacher record for current logged-in user
@@ -78,7 +78,7 @@ export function CheckInDialog({ mobile, onClose, onSaved }: {
   const [ciSessionDate, setCiSessionDate] = useState(getTodayWib);
   const [ciCheckInTime, setCiCheckInTime] = useState(getCurrentTimeWib);
 
-  const canBypassSchedule = can('bypass_schedule', 'presensi');
+  const canBypassSchedule = can('bypass_schedule', 'attendance');
 
   const effectiveTeacherId = useMemo(() => {
     if (user?.role === 'teacher') {
@@ -177,7 +177,7 @@ export function CheckInDialog({ mobile, onClose, onSaved }: {
   const checkInMutation = useCheckInMutation();
   const groupCheckInMutation = useRecordGroupAttendanceMutation();
   const deletePresensiMutation = useDeletePresensiMutation();
-  const canDeletePresensi = can('delete', 'presensi');
+  const canDeletePresensi = can('delete', 'attendance');
   const isCheckInSaving = checkInMutation.isPending || groupCheckInMutation.isPending ||
     (isGroupCheckIn && deletePresensiMutation.isPending);
   const canConfirmCheckIn = isGroupCheckIn
@@ -360,7 +360,7 @@ export function CheckInDialog({ mobile, onClose, onSaved }: {
             onToggle={(id, checked) => setCiGroupStudents((ids) => checked ? [...ids, id] : ids.filter((value) => value !== id))}
             onRemove={canDeletePresensi && !checkInGroup.paid ? (id) => deletePresensiMutation.mutate(id) : undefined}
           />
-          {can('update', 'kelompok') && !checkInGroup.paid && (
+          {can('update', 'groups') && !checkInGroup.paid && (
             <>
               <AddGroupMeetingGuest
                 key={checkInGroup.id}

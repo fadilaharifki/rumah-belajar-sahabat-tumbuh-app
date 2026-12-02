@@ -10,7 +10,7 @@ import {
 type StatusCounts = { all: number; active: number; inactive: number; archived: number };
 
 export async function GET(request: Request) {
-  return runStudentRequest('GET /api/students', 'siswa:read', async ({ waliUserId }) => {
+  return runStudentRequest('GET /api/students', 'students:read', async ({ waliUserId }) => {
     const params = new URL(request.url).searchParams;
     const paginated = params.has('page') || params.has('pageSize') || params.has('limit');
     if (params.has('limit') && !params.has('pageSize')) params.set('pageSize', params.get('limit') ?? '');
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return runStudentRequest('POST /api/students', 'siswa:create', async ({ waliUserId }) => {
+  return runStudentRequest('POST /api/students', 'students:create', async ({ waliUserId }) => {
     const input = await readStudentInput(request);
     if (input instanceof Response) return input;
     const { name, nickname, grade, parentId, status, notes, avatarUrl, newParentName, newParentPhone } = input;
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  return runStudentRequest('DELETE /api/students', 'siswa:delete', async ({ waliUserId }) => {
+  return runStudentRequest('DELETE /api/students', 'students:delete', async ({ waliUserId }) => {
     const body: { ids?: unknown } | null = await request.json().catch(() => null);
     const ids = body?.ids;
     if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !uuidPattern.test(id))) {

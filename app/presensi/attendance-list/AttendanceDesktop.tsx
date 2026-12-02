@@ -243,7 +243,7 @@ export function AttendanceDesktop({
         return (
           <div className="flex items-center justify-end gap-1">
             {/* Quick Approver Actions */}
-            {can('approve', 'presensi') && (
+            {can('approve', 'attendance') && (
               <>
                 {user?.teacher_id && user.teacher_id === item.teacher_id ? (
                   <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded" title="Guru tidak bisa meng-approve laporannya sendiri">
@@ -284,7 +284,7 @@ export function AttendanceDesktop({
                 <Eye className="w-4 h-4" />
               </button>
             )}
-            {item.status !== 'Valid' && item.status !== 'ManualVerified' && can('update', 'presensi') && !can('approve', 'presensi') && (
+            {item.status !== 'Valid' && item.status !== 'ManualVerified' && can('update', 'attendance') && !can('approve', 'attendance') && (
               <button
                 onClick={() => onManualVerify(item)}
                 className="p-1 text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer"
@@ -300,7 +300,7 @@ export function AttendanceDesktop({
             >
               <Edit3 className="w-4 h-4" />
             </button>
-            {can('delete', 'presensi') && (
+            {can('delete', 'attendance') && (
               <button
                 onClick={() => onDelete(item)}
                 className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"

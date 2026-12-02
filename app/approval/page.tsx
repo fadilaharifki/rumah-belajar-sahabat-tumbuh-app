@@ -210,7 +210,7 @@ export default function ApprovalEvaluasiPage() {
   const { can } = useAbility();
 
   const isOwner = user?.role === 'admin';
-  const hasApprovePrivilege = can('approve', 'presensi');
+  const hasApprovePrivilege = can('approve', 'attendance');
 
   // Filter State
   const [activeTab, setActiveTab] = useState<'pending' | 'revision' | 'valid' | 'invalid' | 'all'>('pending');

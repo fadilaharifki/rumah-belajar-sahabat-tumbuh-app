@@ -52,13 +52,13 @@ export async function GET(request: Request) {
           where u.auth_user_id = ${userId} and u.status = 'Aktif'
             and (u.category = 'Pemilik' or exists (
               select 1 from public.role_permissions rp
-              where rp.role_id = u.role_id and rp.permission_key = 'penggajian:read'
+              where rp.role_id = u.role_id and rp.permission_key = 'payroll:read'
             ))
         ) as allowed, exists (
           select 1 from public.users u where u.auth_user_id = ${userId} and u.status = 'Aktif'
             and (u.role_id = '11111111-1111-1111-1111-000000000001' or exists (
               select 1 from public.role_permissions rp
-              where rp.role_id = u.role_id and rp.permission_key = 'guru:list'
+              where rp.role_id = u.role_id and rp.permission_key = 'teachers:list'
             ))
         ) as teacher_list
       `);

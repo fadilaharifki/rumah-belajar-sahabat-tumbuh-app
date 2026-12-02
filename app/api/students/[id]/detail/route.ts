@@ -10,7 +10,7 @@ const teacherFields = sql`
 `;
 
 export async function GET(_request: Request, { params }: Context) {
-  return runStudentRequest('GET /api/students/[id]/detail', 'siswa:read', async ({ waliUserId }) => {
+  return runStudentRequest('GET /api/students/[id]/detail', 'students:read', async ({ waliUserId }) => {
     const { id } = await params;
     if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid student ID.');
 

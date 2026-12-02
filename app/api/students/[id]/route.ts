@@ -6,13 +6,13 @@ import { archiveStudents, parentScope, readStudentInput, runStudentRequest, stud
 type Context = { params: Promise<{ id: string }> };
 
 export async function PUT(request: Request, { params }: Context) {
-  return runStudentRequest('PUT /api/students/[id]', 'siswa:update', async ({ waliUserId }) => {
+  return runStudentRequest('PUT /api/students/[id]', 'students:update', async ({ waliUserId }) => {
     const { id } = await params;
     if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid student ID.');
     const input = await readStudentInput(request);
     if (input instanceof Response) return input;
     const { name, nickname, grade, parentId, status, notes, avatarUrl, restore, isDeleted } = input;
-    // Archiving is handled by the DELETE endpoints so it always checks siswa:delete.
+    // Archiving is handled by the DELETE endpoints so it always checks students:delete.
     if (isDeleted === true && !restore) return apiError('VALIDATION_ERROR', 'Use the DELETE endpoint to archive a student.');
     const restoring = restore || isDeleted === false;
     const updates: SQL[] = [];
@@ -43,7 +43,7 @@ export async function PUT(request: Request, { params }: Context) {
 }
 
 export async function DELETE(_request: Request, { params }: Context) {
-  return runStudentRequest('DELETE /api/students/[id]', 'siswa:delete', async ({ waliUserId }) => {
+  return runStudentRequest('DELETE /api/students/[id]', 'students:delete', async ({ waliUserId }) => {
     const { id } = await params;
     if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid student ID.');
     const [archived] = await archiveStudents([id], waliUserId);

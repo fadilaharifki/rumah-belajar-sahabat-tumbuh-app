@@ -141,7 +141,7 @@ export async function GET(request: Request) {
 
     const isOwner = userRecord.category === 'Pemilik' ||
       userRecord.role_id === '11111111-1111-1111-1111-000000000001';
-    if (!isOwner && !(userRecord.role_id && await checkServerPermission(userRecord.role_id, 'presensi:approve', client))) {
+    if (!isOwner && !(userRecord.role_id && await checkServerPermission(userRecord.role_id, 'attendance:approve', client))) {
       return apiError('FORBIDDEN', 'You do not have permission to access evaluation approvals.');
     }
 

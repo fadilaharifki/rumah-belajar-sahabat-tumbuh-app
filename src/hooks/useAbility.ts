@@ -2,7 +2,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useRoleStore } from '@/stores/useRoleStore';
 
 export type CRUDAction = 'create' | 'read' | 'list' | 'read_own' | 'update' | 'delete' | 'export' | 'manage' | 'approve' | 'bypass_schedule' | 'soft_delete';
-export type Resource = 'dashboard' | 'presensi' | 'jadwal' | 'kelompok' | 'guru' | 'siswa' | 'wali' | 'staff' | 'penggajian' | 'roles';
+export type Resource = 'dashboard' | 'attendance' | 'schedules' | 'groups' | 'teachers' | 'students' | 'parents' | 'staff' | 'payroll' | 'roles';
 
 export const useAbility = () => {
   const { activeRole, user, userPermissions } = useAuthStore();
@@ -33,8 +33,8 @@ export const useAbility = () => {
     user?.role === 'admin';
 
   const can = (action: CRUDAction, resource: Resource): boolean => {
-    if (resource === 'guru' && user?.role_id !== '11111111-1111-1111-1111-000000000001') {
-      return userPermissions.includes(`guru:${action}`);
+    if (resource === 'teachers' && user?.role_id !== '11111111-1111-1111-1111-000000000001') {
+      return userPermissions.includes(`teachers:${action}`);
     }
 
     // 1. Super Admin has unrestricted full access to all features
@@ -44,7 +44,7 @@ export const useAbility = () => {
 
     // 2. Guru Senior special capability: can approve presensi
     if (user?.role_id === '55555555-5555-5555-5555-000000000005' || user?.role_name?.includes('Guru Senior')) {
-      if (resource === 'presensi' && action === 'approve') return true;
+      if (resource === 'attendance' && action === 'approve') return true;
     }
 
     const permissionKey = `${resource}:${action}`;

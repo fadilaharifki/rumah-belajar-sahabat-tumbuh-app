@@ -55,16 +55,16 @@ export default function SchedulePage() {
   const { user } = useAuthStore();
   const { can } = useAbility();
   const queryClient = useQueryClient();
-  const canCreateSchedule = can('create', 'jadwal');
-  const canUpdatePrivate = can('update', 'jadwal');
-  const canDeletePrivate = can('delete', 'jadwal');
+  const canCreateSchedule = can('create', 'schedules');
+  const canUpdatePrivate = can('update', 'schedules');
+  const canDeletePrivate = can('delete', 'schedules');
   // TanStack Queries
   const { data: schedules = [], isLoading: isJadwalLoading } = useJadwalQuery();
-  const { data: teachers = [], isLoading: isGuruLoading } = useGuruOptionsQuery(can('read', 'jadwal'));
+  const { data: teachers = [], isLoading: isGuruLoading } = useGuruOptionsQuery(can('read', 'schedules'));
   const { data: students = [], isLoading: isSiswaLoading } = useSiswaQuery();
   const { data: groupSchedules, error: groupSchedulesError } = useQuery<GroupSchedule[]>({
     queryKey: ['weekly-group-schedules', user?.id],
-    enabled: Boolean(user?.id) && can('read', 'jadwal'),
+    enabled: Boolean(user?.id) && can('read', 'schedules'),
     queryFn: async () => {
       const response = await fetch('/api/schedules?category=group');
       const body = await response.json();

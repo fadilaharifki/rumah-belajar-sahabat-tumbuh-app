@@ -84,7 +84,7 @@ export async function PUT(request: Request, { params }: Context) {
       }
       return apiSuccess({ ...updated, status: toApiStatus(updated.status) });
     });
-  }, 'guru:update');
+  }, 'teachers:update');
 }
 
 export async function DELETE(_request: Request, { params }: Context) {
@@ -93,5 +93,5 @@ export async function DELETE(_request: Request, { params }: Context) {
     if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid teacher ID.');
     const [deleted] = await deleteGuru([id]);
     return deleted ? apiSuccess(deleted) : apiError('NOT_FOUND', 'Teacher not found.');
-  }, 'guru:delete');
+  }, 'teachers:delete');
 }

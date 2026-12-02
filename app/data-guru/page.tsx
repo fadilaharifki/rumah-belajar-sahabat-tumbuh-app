@@ -97,8 +97,8 @@ export default function DataGuruPage() {
   const activeSortBy = sorting[0]?.id;
   const activeSortOrder = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
 
-  const canListGuru = can('list', 'guru');
-  const ownTeacherId = can('read_own', 'guru') ? user?.teacher_id : undefined;
+  const canListGuru = can('list', 'teachers');
+  const ownTeacherId = can('read_own', 'teachers') ? user?.teacher_id : undefined;
 
   useEffect(() => {
     if (!canListGuru && ownTeacherId) router.replace(`/data-guru/${ownTeacherId}`);
@@ -148,7 +148,7 @@ export default function DataGuruPage() {
     error: supervisorsError,
     refetch: refetchSupervisors,
   } = useSupervisorOptionsQuery(
-    canListGuru && ((isFormOpen && can('create', 'guru')) || (Boolean(editingGuru) && can('update', 'guru')))
+    canListGuru && ((isFormOpen && can('create', 'teachers')) || (Boolean(editingGuru) && can('update', 'teachers')))
   );
   const supervisorOptions = supervisorList.map(({ id, name, category }) => ({
     value: id,
@@ -460,7 +460,7 @@ export default function DataGuruPage() {
               <Eye className="w-3.5 h-3.5 mr-1" /> Lihat Detail <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
             </Button>
 
-            {can('update', 'guru') && (
+            {can('update', 'teachers') && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -473,7 +473,7 @@ export default function DataGuruPage() {
               </button>
             )}
 
-            {can('update', 'guru') && (
+            {can('update', 'teachers') && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -486,7 +486,7 @@ export default function DataGuruPage() {
               </button>
             )}
 
-            {can('delete', 'guru') && (
+            {can('delete', 'teachers') && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -549,7 +549,7 @@ export default function DataGuruPage() {
             <SearchInput placeholder="Cari nama guru, email, subjek..." onSearch={handleSearch} />
           </div>
 
-          {can('create', 'guru') && (
+          {can('create', 'teachers') && (
             <div className="flex items-center gap-2 w-full">
               <div className="flex w-full">
                 <Button
@@ -607,7 +607,7 @@ export default function DataGuruPage() {
             >
               Batal Pilih
             </Button>
-            {can('delete', 'guru') && (
+            {can('delete', 'teachers') && (
               <Button
                 variant="danger"
                 size="sm"
@@ -721,7 +721,7 @@ export default function DataGuruPage() {
 
       {/* 4. REUSABLE MODAL: TAMBAH GURU */}
       <Modal
-        isOpen={isFormOpen && can('create', 'guru')}
+        isOpen={isFormOpen && can('create', 'teachers')}
         onClose={() => setIsFormOpen(false)}
         title="Tambah Guru Pengajar Baru"
         icon={UserPlus}

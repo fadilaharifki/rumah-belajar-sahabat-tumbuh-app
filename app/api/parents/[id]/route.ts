@@ -9,7 +9,7 @@ type Context = { params: Promise<{ id: string }> };
 type Parent = { id: string; user_id: string | null; email: string | null; name: string };
 
 export async function PUT(request: Request, { params }: Context) {
-  return runParentRequest('PUT /api/parents/[id]', 'wali:update', async () => {
+  return runParentRequest('PUT /api/parents/[id]', 'parents:update', async () => {
     const { id } = await params;
     if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid parent ID.');
     const input = await readParentInput(request);
@@ -81,7 +81,7 @@ export async function PUT(request: Request, { params }: Context) {
 }
 
 export async function DELETE(_request: Request, { params }: Context) {
-  return runParentRequest('DELETE /api/parents/[id]', 'wali:delete', async () => {
+  return runParentRequest('DELETE /api/parents/[id]', 'parents:delete', async () => {
     const { id } = await params;
     if (!uuidPattern.test(id)) return apiError('VALIDATION_ERROR', 'Invalid parent ID.');
     const [deleted] = await deleteParents([id]);

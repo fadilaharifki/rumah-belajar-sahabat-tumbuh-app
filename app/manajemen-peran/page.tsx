@@ -39,21 +39,21 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Presensi & Check-In',
     items: [
-      { key: 'presensi:read', label: 'Melihat Lembar Presensi (Read)' },
-      { key: 'presensi:create', label: 'Check-In Presensi (Create)' },
-      { key: 'presensi:update', label: 'Mengedit Status Presensi (Update)' },
-      { key: 'presensi:approve', label: 'Approval & Validasi Evaluasi (Approve)' },
-      { key: 'presensi:delete', label: 'Menghapus Data Presensi (Delete)' },
-      { key: 'presensi:bypass_schedule', label: 'Bypass Jadwal & Bebas Waktu Check-In (Bypass)' }
+      { key: 'attendance:read', label: 'Melihat Lembar Presensi (Read)' },
+      { key: 'attendance:create', label: 'Check-In Presensi (Create)' },
+      { key: 'attendance:update', label: 'Mengedit Status Presensi (Update)' },
+      { key: 'attendance:approve', label: 'Approval & Validasi Evaluasi (Approve)' },
+      { key: 'attendance:delete', label: 'Menghapus Data Presensi (Delete)' },
+      { key: 'attendance:bypass_schedule', label: 'Bypass Jadwal & Bebas Waktu Check-In (Bypass)' }
     ]
   },
   {
     name: 'Jadwal Ngajar & Sesi',
     items: [
-      { key: 'jadwal:read', label: 'Melihat Jadwal Ngajar (Read)' },
-      { key: 'jadwal:create', label: 'Menambah Sesi Jadwal Baru (Create)' },
-      { key: 'jadwal:update', label: 'Mengedit Jam & Pengajar (Update)' },
-      { key: 'jadwal:delete', label: 'Menghapus Sesi Jadwal (Delete)' }
+      { key: 'schedules:read', label: 'Melihat Jadwal Ngajar (Read)' },
+      { key: 'schedules:create', label: 'Menambah Sesi Jadwal Baru (Create)' },
+      { key: 'schedules:update', label: 'Mengedit Jam & Pengajar (Update)' },
+      { key: 'schedules:delete', label: 'Menghapus Sesi Jadwal (Delete)' }
     ]
   },
   {
@@ -63,30 +63,30 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Data Guru / Pengajar',
     items: [
-      { key: 'guru:list', label: 'Melihat daftar guru' },
-      { key: 'guru:read', label: 'Melihat detail guru' },
-      { key: 'guru:read_own', label: 'Melihat profil guru sendiri' },
-      { key: 'guru:create', label: 'Menambah Guru Baru (Create)' },
-      { key: 'guru:update', label: 'Mengedit Data Guru (Update)' },
-      { key: 'guru:delete', label: 'Menghapus Data Guru (Delete)' }
+      { key: 'teachers:list', label: 'Melihat daftar guru' },
+      { key: 'teachers:read', label: 'Melihat detail guru' },
+      { key: 'teachers:read_own', label: 'Melihat profil guru sendiri' },
+      { key: 'teachers:create', label: 'Menambah Guru Baru (Create)' },
+      { key: 'teachers:update', label: 'Mengedit Data Guru (Update)' },
+      { key: 'teachers:delete', label: 'Menghapus Data Guru (Delete)' }
     ]
   },
   {
     name: 'Data Siswa Bimbingan',
     items: [
-      { key: 'siswa:read', label: 'Melihat Data Siswa (Read)' },
-      { key: 'siswa:create', label: 'Menambah Siswa Baru (Create)' },
-      { key: 'siswa:update', label: 'Mengedit & Catatan Progress (Update)' },
-      { key: 'siswa:delete', label: 'Menghapus Data Siswa (Delete)' }
+      { key: 'students:read', label: 'Melihat Data Siswa (Read)' },
+      { key: 'students:create', label: 'Menambah Siswa Baru (Create)' },
+      { key: 'students:update', label: 'Mengedit & Catatan Progress (Update)' },
+      { key: 'students:delete', label: 'Menghapus Data Siswa (Delete)' }
     ]
   },
   {
     name: 'Data Wali Siswa',
     items: [
-      { key: 'wali:read', label: 'Melihat Data Wali (Read)' },
-      { key: 'wali:create', label: 'Menambah Wali Baru (Create)' },
-      { key: 'wali:update', label: 'Mengedit Data Wali (Update)' },
-      { key: 'wali:delete', label: 'Menghapus Data Wali (Delete)' }
+      { key: 'parents:read', label: 'Melihat Data Wali (Read)' },
+      { key: 'parents:create', label: 'Menambah Wali Baru (Create)' },
+      { key: 'parents:update', label: 'Mengedit Data Wali (Update)' },
+      { key: 'parents:delete', label: 'Menghapus Data Wali (Delete)' }
     ]
   },
   {
@@ -101,8 +101,8 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Penggajian & Keuangan',
     items: [
-      { key: 'penggajian:read', label: 'Melihat Rekap Payroll (Read)' },
-      { key: 'penggajian:export', label: 'Export Laporan PDF (Export)' }
+      { key: 'payroll:read', label: 'Melihat Rekap Payroll (Read)' },
+      { key: 'payroll:export', label: 'Export Laporan PDF (Export)' }
     ]
   },
   {
@@ -141,7 +141,7 @@ export default function ManajemenPeranPage() {
   // Form State for creating new role
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
-  const [newRolePerms, setNewRolePerms] = useState<string[]>(['siswa:read']);
+  const [newRolePerms, setNewRolePerms] = useState<string[]>(['students:read']);
 
   // Form State for editing role details
   const [editRoleName, setEditRoleName] = useState('');
@@ -165,7 +165,7 @@ export default function ManajemenPeranPage() {
 
     setNewRoleName('');
     setNewRoleDesc('');
-    setNewRolePerms(['siswa:read']);
+    setNewRolePerms(['students:read']);
     setIsFormOpen(false);
   };
 

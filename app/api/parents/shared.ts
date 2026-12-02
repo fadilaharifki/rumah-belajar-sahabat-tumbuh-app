@@ -7,7 +7,7 @@ import { checkServerPermission, getSessionClient } from '@/lib/serverAuth';
 
 export const parentRoleId = '33333333-3333-3333-3333-000000000003';
 export const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-type ParentPermission = 'wali:read' | 'wali:create' | 'wali:update' | 'wali:delete';
+type ParentPermission = 'parents:read' | 'parents:create' | 'parents:update' | 'parents:delete';
 type Transaction = Parameters<Parameters<ReturnType<typeof getDatabase>['transaction']>[0]>[0];
 
 export async function runParentRequest(context: string, permission: ParentPermission | null, action: (scope: { parentUserId: string | null }) => Promise<Response>) {

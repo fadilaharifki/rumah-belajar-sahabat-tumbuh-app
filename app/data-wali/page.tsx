@@ -309,7 +309,7 @@ export default function DataWaliPage() {
         header: () => <div className="text-right">Aksi</div>,
         cell: (info) => (
           <div className="flex items-center justify-end gap-1">
-            {can('update', 'wali') && (
+            {can('update', 'parents') && (
               <button
                 onClick={() => setResetTargetWali(info.row.original)}
                 className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg cursor-pointer"
@@ -319,7 +319,7 @@ export default function DataWaliPage() {
               </button>
             )}
 
-            {can('update', 'wali') && (
+            {can('update', 'parents') && (
               <button
                 onClick={() => handleEditClick(info.row.original)}
                 className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
@@ -329,7 +329,7 @@ export default function DataWaliPage() {
               </button>
             )}
 
-            {can('delete', 'wali') && (
+            {can('delete', 'parents') && (
               <button
                 onClick={() => setDeleteTargetWali(info.row.original)}
                 disabled={deleteWaliMutation.isPending}
@@ -387,7 +387,7 @@ export default function DataWaliPage() {
             <SearchInput placeholder="Cari wali, WhatsApp, email…" onSearch={handleSearch} />
           </div>
 
-          {can('create', 'wali') && (
+          {can('create', 'parents') && (
             <div className="flex items-center gap-2 w-full">
               <div className="flex w-full">
                 <Button
@@ -445,7 +445,7 @@ export default function DataWaliPage() {
             >
               Batal Pilih
             </Button>
-            {can('delete', 'wali') && (
+            {can('delete', 'parents') && (
               <Button
                 variant="danger"
                 size="sm"
@@ -559,7 +559,7 @@ export default function DataWaliPage() {
 
       {/* 4. REUSABLE MODAL: TAMBAH WALI */}
       <Modal
-        isOpen={isFormOpen && can('create', 'wali')}
+        isOpen={isFormOpen && can('create', 'parents')}
         onClose={() => setIsFormOpen(false)}
         title="Tambah Orang Tua / Wali Baru"
         icon={UserPlus}

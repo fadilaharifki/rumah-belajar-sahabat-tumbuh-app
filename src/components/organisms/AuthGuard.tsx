@@ -15,15 +15,15 @@ export interface AuthGuardProps {
 
 const ROUTE_PERMISSIONS: Record<string, { action: CRUDAction; resource: Resource }> = {
   '/': { action: 'read', resource: 'dashboard' },
-  '/presensi': { action: 'read', resource: 'presensi' },
-  '/jadwal': { action: 'read', resource: 'jadwal' },
-  '/kelompok': { action: 'read', resource: 'kelompok' },
-  '/data-guru': { action: 'list', resource: 'guru' },
-  '/data-siswa': { action: 'read', resource: 'siswa' },
-  '/data-wali': { action: 'read', resource: 'wali' },
+  '/presensi': { action: 'read', resource: 'attendance' },
+  '/jadwal': { action: 'read', resource: 'schedules' },
+  '/kelompok': { action: 'read', resource: 'groups' },
+  '/data-guru': { action: 'list', resource: 'teachers' },
+  '/data-siswa': { action: 'read', resource: 'students' },
+  '/data-wali': { action: 'read', resource: 'parents' },
   '/data-staff': { action: 'read', resource: 'staff' },
   '/data-pengguna': { action: 'manage', resource: 'roles' },
-  '/penggajian': { action: 'read', resource: 'penggajian' },
+  '/penggajian': { action: 'read', resource: 'payroll' },
   '/manajemen-peran': { action: 'manage', resource: 'roles' }
 };
 
@@ -46,12 +46,12 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   );
 
   const ownGuruPath = user?.teacher_id ? `/data-guru/${user.teacher_id}` : null;
-  const canReadOwnGuru = Boolean(ownGuruPath && can('read_own', 'guru'));
+  const canReadOwnGuru = Boolean(ownGuruPath && can('read_own', 'teachers'));
   const isAllowed = isAuthenticated && (
     pathname === '/data-guru'
-      ? can('list', 'guru') || canReadOwnGuru
+      ? can('list', 'teachers') || canReadOwnGuru
       : pathname.startsWith('/data-guru/')
-        ? can('read', 'guru') || (canReadOwnGuru && pathname === ownGuruPath)
+        ? can('read', 'teachers') || (canReadOwnGuru && pathname === ownGuruPath)
         : !reqPerm || can(ROUTE_PERMISSIONS[reqPerm].action, ROUTE_PERMISSIONS[reqPerm].resource)
   );
 
@@ -107,7 +107,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
             <p className="text-xs text-slate-600 font-medium mt-1">
               Halaman <strong className="text-slate-900">{pathname}</strong> membutuhkan izin (ability): {' '}
               <span className="font-semibold text-emerald-800">
-                {pathname.startsWith('/data-guru/') ? 'guru:read atau guru:read_own' : reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
+                {pathname.startsWith('/data-guru/') ? 'teachers:read atau teachers:read_own' : reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
               </span>.
             </p>
           </div>

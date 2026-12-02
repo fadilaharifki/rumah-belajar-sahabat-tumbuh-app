@@ -19,12 +19,12 @@ export async function runScheduleRequest(
     }
     if (!user) return apiError('UNAUTHENTICATED', 'Sign in again to access schedules.');
 
-    const permission = await client.rpc('has_schedule_permission', { access_scope: 'jadwal', action });
+    const permission = await client.rpc('has_schedule_permission', { access_scope: 'schedules', action });
     if (permission.error) return scheduleRpcError(permission.error);
     if (permission.data === true) return await handler(client, user.id);
 
     if (allowAttendance && action === 'read') {
-      const attendance = await client.rpc('has_schedule_permission', { access_scope: 'presensi', action });
+      const attendance = await client.rpc('has_schedule_permission', { access_scope: 'attendance', action });
       if (attendance.error) return scheduleRpcError(attendance.error);
       if (attendance.data === true) return await handler(client, user.id);
     }

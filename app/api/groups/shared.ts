@@ -26,7 +26,7 @@ export async function runGroupRequest(
     const client = await getSessionClient();
     if (!client) return apiError('UNAUTHENTICATED', 'Sign in again to access groups.');
 
-    const permission = await client.rpc('has_schedule_permission', { access_scope: 'kelompok', action });
+    const permission = await client.rpc('has_schedule_permission', { access_scope: 'groups', action });
     if (permission.error) return groupRpcError(permission.error, context);
     if (permission.data !== true) return apiError('FORBIDDEN', 'You do not have permission to access groups.');
     return await handler(client);

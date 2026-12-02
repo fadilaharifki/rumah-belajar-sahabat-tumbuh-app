@@ -36,7 +36,7 @@ export default function PenggajianPage() {
     setPageIndex(0);
   };
   const { data: payroll, isLoading, isPlaceholderData, isError: payrollFailed } =
-    useTeacherPayrollListQuery(selectedMonth, pageIndex + 1, pageSize, !isTeacher && can('read', 'penggajian'));
+    useTeacherPayrollListQuery(selectedMonth, pageIndex + 1, pageSize, !isTeacher && can('read', 'payroll'));
 
   const { data: teacherDetail, isLoading: isLoadingTeacherDetail, isError: teacherPayrollFailed } = useGuruDetailQuery(
     isTeacher ? user?.teacher_id ?? '' : '',

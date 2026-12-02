@@ -42,7 +42,7 @@ export const Sidebar: React.FC = () => {
   const { user } = useAuthStore();
   const [closedSections, setClosedSections] = useState<Record<string, boolean>>({});
 
-  const canApprove = can('approve', 'presensi');
+  const canApprove = can('approve', 'attendance');
 
   const isRouteActive = (currentPath: string, href: string) => {
     if (href === '/') return currentPath === '/';
@@ -59,25 +59,25 @@ export const Sidebar: React.FC = () => {
     {
       label: 'Kegiatan Belajar',
       items: [
-        { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'jadwal') },
-        { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'presensi') },
+        { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'schedules') },
+        { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'attendance') },
         { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove },
       ],
     },
     {
       label: 'Data Master',
       items: [
-        { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'siswa') },
-        { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
-        { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('list', 'guru') || Boolean(user?.teacher_id && can('read_own', 'guru')) },
+        { name: 'Siswa', href: '/data-siswa', icon: GraduationCap, isVisible: can('read', 'students') },
+        { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'parents') },
+        { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
         { name: 'Staf', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
-        { name: 'Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
+        { name: 'Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'groups') },
       ],
     },
     {
       label: 'Keuangan',
       items: [
-        { name: 'Rekap Penggajian', href: '/penggajian', icon: Calculator, isVisible: can('read', 'penggajian') },
+        { name: 'Rekap Penggajian', href: '/penggajian', icon: Calculator, isVisible: can('read', 'payroll') },
       ],
     },
     {

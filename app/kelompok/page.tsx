@@ -22,9 +22,9 @@ export default function KelompokPage() {
   const { user } = useAuthStore();
   const { can } = useAbility();
   const queryClient = useQueryClient();
-  const canCreate = can('create', 'kelompok');
-  const canManage = can('update', 'kelompok');
-  const canArchive = can('soft_delete', 'kelompok');
+  const canCreate = can('create', 'groups');
+  const canManage = can('update', 'groups');
+  const canArchive = can('soft_delete', 'groups');
   const [formOpen, setFormOpen] = useState(false);
   const { data: teachers = [] } = useGuruOptionsQuery(formOpen && canCreate);
   const { data: students = [] } = useStudentOptionsQuery(canManage || (formOpen && canCreate));
@@ -37,7 +37,7 @@ export default function KelompokPage() {
   const [pageSize, setPageSize] = useState(10);
   const groupsQuery = useQuery({
     queryKey: ['learning-groups', user?.id, pageIndex, pageSize],
-    enabled: Boolean(user?.id) && can('read', 'kelompok'),
+    enabled: Boolean(user?.id) && can('read', 'groups'),
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(pageIndex + 1), pageSize: String(pageSize) });
       const response = await fetch(`/api/groups?${params}`);

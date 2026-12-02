@@ -195,7 +195,7 @@ export function AttendanceMobile({
                   {/* Card Actions Footer */}
                   <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1 text-[11px]">
                     <div className="flex items-center gap-1">
-                      {can('approve', 'presensi') && (
+                      {can('approve', 'attendance') && (
                         <>
                           {user?.teacher_id && user.teacher_id === item.teacher_id ? (
                             <span className="text-[9px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
@@ -224,7 +224,7 @@ export function AttendanceMobile({
                           )}
                         </>
                       )}
-                      {!isValid && can('update', 'presensi') && !can('approve', 'presensi') && (
+                      {!isValid && can('update', 'attendance') && !can('approve', 'attendance') && (
                         <button
                           onClick={() => onManualVerify(item)}
                           className="px-2 py-0.5 rounded-lg text-[10px] font-bold border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 transition cursor-pointer flex items-center gap-1"
@@ -244,7 +244,7 @@ export function AttendanceMobile({
                         <Edit3 className="w-3 h-3 text-slate-500" /> Edit
                       </button>
 
-                      {can('delete', 'presensi') && (
+                      {can('delete', 'attendance') && (
                         <button
                           onClick={() => onDelete(item)}
                           className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"

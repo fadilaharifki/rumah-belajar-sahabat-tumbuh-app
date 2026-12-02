@@ -5,7 +5,7 @@ import { getGuaranteedUniqueEmail } from '@/utils/emailUtils';
 import { deleteParents, parentRoleId, readParentInput, resetParentPassword, runParentRequest, uuidPattern } from './shared';
 
 export async function GET(request: Request) {
-  return runParentRequest('GET /api/parents', 'wali:read', async () => {
+  return runParentRequest('GET /api/parents', 'parents:read', async () => {
     const params = new URL(request.url).searchParams;
     const pagination = readPagination(params);
     if (!pagination) return apiError('VALIDATION_ERROR', 'page must be a positive integer and pageSize must be between 1 and 100.');
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return runParentRequest('POST /api/parents', 'wali:create', async () => {
+  return runParentRequest('POST /api/parents', 'parents:create', async () => {
     const input = await readParentInput(request);
     if (input instanceof Response) return input;
     const { name, phone, email, address, avatarUrl = '' } = input;
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  return runParentRequest('DELETE /api/parents', 'wali:delete', async () => {
+  return runParentRequest('DELETE /api/parents', 'parents:delete', async () => {
     const body: { ids?: unknown } | null = await request.json().catch(() => null);
     const ids = body?.ids;
     if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !uuidPattern.test(id))) {

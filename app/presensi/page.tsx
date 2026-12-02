@@ -54,7 +54,7 @@ function isMobileViewport() {
 function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
   const { user } = useAuthStore();
   const { can } = useAbility();
-  const canBypassSchedule = can('bypass_schedule', 'presensi');
+  const canBypassSchedule = can('bypass_schedule', 'attendance');
 
   const [activeTab, setTab] = useState<AttendanceFilter>(initialTab);
   const [page, setPage] = useState(1);
@@ -96,7 +96,7 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
   const approvalMutation = useApprovalPresensiMutation();
   const deletePresensiMutation = useDeletePresensiMutation();
   const deleteGroupMutation = useDeletePresensiMutation('group');
-  const canDeletePresensi = can('delete', 'presensi');
+  const canDeletePresensi = can('delete', 'attendance');
   // Modal State for Session Log Submission
   const [logTargetPresensi, setLogTargetPresensi] = useState<PresensiItem | null>(null);
   const [logSessionNumber, setLogSessionNumber] = useState<number>(1);
@@ -656,7 +656,7 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
               </div>
 
               {/* Approval Actions Box for Approver / Pemilik */}
-              {can('approve', 'presensi') && (
+              {can('approve', 'attendance') && (
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 block">Tindakan Approval Atasan:</span>
