@@ -1,7 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
-import { Sprout, Sparkles, KeyRound, Mail, LogIn, ShieldCheck, HeartHandshake } from 'lucide-react';
+import { KeyRound, Mail, LogIn, ShieldCheck, HeartHandshake } from 'lucide-react';
 import { useLoginMutation } from '@/hooks/queries/useAuthQueries';
 import { toast } from '@/stores/useToastStore';
 import { Card } from '@/components/atoms/Card';
@@ -34,18 +35,10 @@ export default function LoginPage() {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 selection:bg-emerald-200">
       <div className="w-full max-w-md space-y-6">
         {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-16 h-16 rounded-3xl bg-emerald-600 text-amber-300 shadow-xl shadow-emerald-200 mx-auto flex items-center justify-center">
-            <Sprout className="w-10 h-10" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 flex items-center justify-center gap-1.5">
-            <span>Sahabat Tumbuh</span>
-            <Sparkles className="w-5 h-5 text-amber-500 fill-amber-400" />
-          </h1>
-          <p className="text-xs font-semibold text-emerald-800 tracking-wide uppercase">
-            Rumah Belajar & Pendampingan Intensif
-          </p>
-        </div>
+        <h1>
+          <Image src="/logo-with-name.png" alt="Sahabat Tumbuh" width={1600} height={702} sizes="256px"
+            className="mx-auto h-auto w-64 max-w-full" />
+        </h1>
 
         {/* Email & Password Login Form Card */}
         <Card variant="emerald" className="p-8 shadow-xl border-2 border-emerald-200 space-y-6 bg-white">

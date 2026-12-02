@@ -1,8 +1,9 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeft, Lock, Sprout } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useAbility, CRUDAction, Resource } from '@/hooks/useAbility';
 import { Button } from '../atoms/Button';
@@ -68,8 +69,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   if (!hasMounted) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center shadow-lg animate-pulse mb-3">
-          <Sprout className="w-7 h-7" />
+        <div className="w-12 h-12 rounded-2xl bg-white ring-1 ring-slate-200 flex items-center justify-center shadow-lg animate-pulse mb-3">
+          <Image src="/logo.png" alt="" width={642} height={548} sizes="28px" className="w-7 h-7 object-contain" />
         </div>
         <p className="text-xs font-semibold text-slate-500 font-mono">Memeriksa Sesi Login...</p>
       </div>
@@ -86,8 +87,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-amber-300 flex items-center justify-center shadow-lg animate-pulse mb-3">
-          <Sprout className="w-7 h-7" />
+        <div className="w-12 h-12 rounded-2xl bg-white ring-1 ring-slate-200 flex items-center justify-center shadow-lg animate-pulse mb-3">
+          <Image src="/logo.png" alt="" width={642} height={548} sizes="28px" className="w-7 h-7 object-contain" />
         </div>
         <p className="text-xs font-semibold text-slate-500 font-mono">Mengarahkan ke Halaman Login...</p>
       </div>

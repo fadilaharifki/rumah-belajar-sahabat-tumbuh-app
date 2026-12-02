@@ -37,7 +37,7 @@ export const MainLayoutTemplate: React.FC<MainLayoutTemplateProps> = ({ children
         </div>
 
         <div
-          className={`flex-1 flex flex-col transition-all duration-300 ${
+          className={`flex-1 flex flex-col transition-[padding-left] duration-300 ease-in-out motion-reduce:transition-none ${
             isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
           } pl-0 print:pl-0`}
         >
