@@ -175,6 +175,8 @@ export function useExecuteApprovalMutation() {
     onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['presensi'] });
+      queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
+      queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['guru'] });

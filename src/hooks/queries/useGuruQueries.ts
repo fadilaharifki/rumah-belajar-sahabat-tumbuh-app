@@ -114,7 +114,15 @@ type GuruDetail = {
   teacher: Pick<TeacherItem, 'id' | 'name' | 'email' | 'phone' | 'session_rate' | 'photo_url' | 'avatar_url' | 'subjects' | 'status'>;
   attendance: { id: string; date: string; status: string }[];
   schedules: { id: string; day_of_week: number; status: string }[];
-  students: { id: string; name: string }[];
+  students: {
+    id: string;
+    name: string;
+    grade: string;
+    parent_name: string;
+    parent_phone: string;
+    notes: string;
+    avatar_url: string;
+  }[];
   honor_entries: { id: string; date: string; status: string; honor_amount?: number | null }[];
   payroll: {
     status: string;
@@ -169,6 +177,40 @@ export function usePayrollQuery(month: string, enabled: boolean) {
       const { data } = await readGuruResponse<PayrollRow[]>(res, 'Gagal mengambil rekap honor.');
       return data.map((row) => ({ ...row, status: payrollStatusToUi[row.status] }));
     }
+  });
+}
+
+type TeacherPayrollRow = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  photo_url: string;
+  total_sessions: number;
+  total_pay: number;
+  missing_rate_sessions: number;
+  status: keyof typeof payrollStatusToUi;
+};
+
+type TeacherPayrollMeta = {
+  pagination: Pagination;
+  totals: { sessions: number; amount: number; missingRates: number };
+};
+
+export function useTeacherPayrollListQuery(month: string, page: number, pageSize: number, enabled: boolean) {
+  const user = useAuthStore((state) => state.user);
+  const scope = ['payroll', 'teachers', user?.id, user?.role_id, month] as const;
+  return useQuery({
+    queryKey: [...scope, page, pageSize],
+    placeholderData: (previous, query) =>
+      scope.every((value, index) => value === query?.queryKey[index]) ? previous : undefined,
+    enabled: enabled && Boolean(user?.id),
+    queryFn: async () => {
+      const params = new URLSearchParams({ view: 'teachers', month, page: String(page), pageSize: String(pageSize) });
+      const response = await fetch(`/api/payroll?${params}`);
+      const { data, meta } = await readGuruResponse<TeacherPayrollRow[], TeacherPayrollMeta>(response, 'Gagal memuat rekap honor.');
+      return { items: data.map((row) => ({ ...row, status: payrollStatusToUi[row.status] })), meta };
+    },
   });
 }
 

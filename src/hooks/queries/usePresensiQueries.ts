@@ -1,3 +1,4 @@
+import type { AttendanceFilter } from '@/lib/attendance-filters';
 import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/stores/useToastStore';
@@ -24,6 +25,7 @@ export interface PresensiItem {
   approved_at?: string | null;
   created_at?: string;
   updated_at?: string;
+  next_session_number?: number;
   session_log?: {
     id: string;
     session_number: number;
@@ -52,7 +54,7 @@ export interface GroupMeeting {
   students: { id: string; name: string; attendance_id: string | null }[];
 }
 
-export function useGroupMeetingsQuery(month: string, enabled = true) {
+export function usePrepareGroupMeetingsQuery(month: string, enabled: boolean) {
   const user = useAuthStore((state) => state.user);
   return useQuery<GroupMeeting[]>({
     queryKey: ['group-meetings', user?.id, month],
@@ -61,13 +63,13 @@ export function useGroupMeetingsQuery(month: string, enabled = true) {
       const response = await fetch('/api/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: 'group', month })
+        body: JSON.stringify({ category: 'group', month }),
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error?.message || 'Gagal memuat pertemuan kelompok.');
+      const body: ApiResponse<GroupMeeting[]> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
       return body.data;
     },
-    retry: false
+    retry: false,
   });
 }
 
@@ -126,28 +128,39 @@ export function usePresensiQuery(teacherId?: string) {
   });
 }
 
-// Hook for Infinite Scroll loading of Presensi via TanStack Query
-export function useInfinitePresensiQuery(teacherId?: string, pageSize = 6) {
+type AttendanceListFilters = { month: string; status: AttendanceFilter };
+type AttendanceListMeta = {
+  pagination: Pagination;
+  counts: Record<AttendanceFilter, number>;
+  groupRevisionCounts: Record<string, number>;
+  groupMeetings: GroupMeeting[];
+};
+
+async function fetchAttendancePage(filters: AttendanceListFilters, page: number, pageSize: number) {
+  const params = new URLSearchParams({ ...filters, page: String(page), pageSize: String(pageSize) });
+  const response = await fetch(`/api/attendance?${params}`);
+  const body: ApiResponse<PresensiItem[], AttendanceListMeta> = await response.json();
+  if (!body.success) throw new Error(body.error.message);
+  return { items: body.data, meta: body.meta };
+}
+
+export function usePaginatedPresensiQuery(filters: AttendanceListFilters, page: number, pageSize: number, enabled: boolean) {
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery({
+    queryKey: [...PRESENSI_QUERY_KEY, 'page', userId, filters, page, pageSize],
+    enabled: enabled && Boolean(userId),
+    queryFn: () => fetchAttendancePage(filters, page, pageSize),
+  });
+}
+
+export function useInfinitePresensiQuery(filters: AttendanceListFilters, pageSize: number, enabled: boolean) {
   const userId = useAuthStore((state) => state.user?.id);
   return useInfiniteQuery({
-    queryKey: ['presensi-infinite', userId, teacherId, pageSize],
-    enabled: Boolean(userId),
-    queryFn: async ({ pageParam = 1 }) => {
-      const params = new URLSearchParams({ page: String(pageParam), pageSize: String(pageSize) });
-      if (teacherId) params.set('teacher_id', teacherId);
-      const res = await fetch(`/api/attendance?${params}`);
-      const body: ApiResponse<PresensiItem[], { pagination: Pagination }> = await res.json();
-      if (!body.success) throw new Error(body.error.message);
-      const pagination = body.meta?.pagination;
-      return {
-        items: body.data,
-        page: pageParam,
-        hasMore: pagination?.hasNextPage ?? false,
-      };
-    },
+    queryKey: ['presensi-infinite', userId, filters, pageSize],
+    enabled: enabled && Boolean(userId),
+    queryFn: ({ pageParam }) => fetchAttendancePage(filters, pageParam, pageSize),
     initialPageParam: 1,
-    getNextPageParam: (lastPage) => lastPage.hasMore ? lastPage.page + 1 : undefined,
-    staleTime: 0
+    getNextPageParam: ({ meta }) => meta?.pagination.hasNextPage ? meta.pagination.page + 1 : undefined,
   });
 }
 

@@ -127,14 +127,19 @@ export async function GET(
       status: toApiStatus(sch.status)
     }));
 
-    let assignedStudents = activeSchedulesData.map((sch) => ({
-      id: sch.students?.id || sch.id,
-      name: sch.students?.name || 'Student',
-      grade: sch.students?.grade || 'Elementary',
-      parent_name: sch.students?.parents?.name || 'Parent or guardian',
-      parent_phone: sch.students?.parents?.phone || '-',
-      notes: sch.students?.notes || '',
-      avatar_url: sch.students?.avatar_url || ''
+    const studentsById = new Map<string, Student>();
+    for (const { students: student } of activeSchedulesData) {
+      if (student) studentsById.set(student.id, student);
+    }
+
+    let assignedStudents = Array.from(studentsById.values(), (student) => ({
+      id: student.id,
+      name: student.name || 'Student',
+      grade: student.grade || 'Elementary',
+      parent_name: student.parents?.name || 'Parent or guardian',
+      parent_phone: student.parents?.phone || '-',
+      notes: student.notes || '',
+      avatar_url: student.avatar_url || '',
     }));
 
     // Fallback: If no schedules assigned yet, fetch active students to display options

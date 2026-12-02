@@ -36,7 +36,9 @@ export async function GET(request: Request) {
   const month = params.get('month');
   if (month !== null && !isMonth(month)) return apiError('VALIDATION_ERROR', 'Invalid payroll month.');
 
-  const paginated = params.has('page') || params.has('pageSize');
+  const teacherView = params.get('view') === 'teachers';
+  if (teacherView && !month) return apiError('VALIDATION_ERROR', 'A month is required for teacher payroll.');
+  const paginated = teacherView || params.has('page') || params.has('pageSize');
   const pagination = paginated ? readPagination(params) : null;
   if (paginated && !pagination) return apiError('VALIDATION_ERROR', 'Invalid page or page size.');
 
@@ -44,7 +46,7 @@ export async function GET(request: Request) {
     if (!process.env.DATABASE_URL) return apiError('DATABASE_UNAVAILABLE', 'The database connection is not configured.');
 
     return getDatabase().transaction(async (tx) => {
-      const [access] = await tx.execute<{ allowed: boolean }>(sql`
+      const [access] = await tx.execute<{ allowed: boolean; teacher_list: boolean }>(sql`
         select exists (
           select 1 from public.users u
           where u.auth_user_id = ${userId} and u.status = 'Aktif'
@@ -52,9 +54,45 @@ export async function GET(request: Request) {
               select 1 from public.role_permissions rp
               where rp.role_id = u.role_id and rp.permission_key = 'penggajian:read'
             ))
-        ) as allowed
+        ) as allowed, exists (
+          select 1 from public.users u where u.auth_user_id = ${userId} and u.status = 'Aktif'
+            and (u.role_id = '11111111-1111-1111-1111-000000000001' or exists (
+              select 1 from public.role_permissions rp
+              where rp.role_id = u.role_id and rp.permission_key = 'guru:list'
+            ))
+        ) as teacher_list
       `);
       if (!access.allowed) return apiError('FORBIDDEN', 'You do not have permission to view payroll.');
+
+      if (teacherView && pagination) {
+        const teacherScope = access.teacher_list ? sql`true` : sql`p.id is not null`;
+        const from = sql`
+          from public.teachers t
+          left join public.payrolls p on p.teacher_id = t.id and p.period_month = ${month}
+        `;
+        const [summary] = await tx.execute<{ total: number; sessions: number; amount: number; missingRates: number }>(sql`
+          select count(*)::int as total, coalesce(sum(p.total_sessions), 0)::int as sessions,
+            coalesce(sum(p.total_amount), 0)::float8 as amount,
+            coalesce(sum(p.missing_rate_sessions), 0)::int as "missingRates"
+          ${from} where ${teacherScope}
+        `);
+        const rows = await tx.execute(sql`
+          select t.id, t.name,
+            ${access.teacher_list ? sql`t.email, t.phone,` : sql`null as email, null as phone,`}
+            coalesce(nullif(t.photo_url, ''), u.avatar_url, '') as photo_url,
+            coalesce(p.total_sessions, 0) as total_sessions,
+            coalesce(p.total_amount, 0)::float8 as total_pay,
+            coalesce(p.missing_rate_sessions, 0) as missing_rate_sessions,
+            case when p.status = 'Lunas' then 'paid' else lower(coalesce(p.status::text, 'Draft')) end as status
+          ${from}
+          left join public.users u on u.id = t.user_id
+          where ${teacherScope}
+          order by t.name, t.id
+          limit ${pagination.pageSize} offset ${pagination.offset}
+        `);
+        const { total, ...totals } = summary;
+        return apiPaginated(Array.from(rows), { ...pagination, total }, { totals });
+      }
 
       const where = month ? sql`where p.period_month = ${month}` : sql.empty();
       const rows = await tx.execute(sql`

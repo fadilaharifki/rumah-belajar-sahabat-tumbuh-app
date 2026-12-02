@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Calculator, Download, CheckCircle2, ChevronRight, Eye, ShieldCheck,
@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useGuruQuery, useGuruDetailQuery, usePayrollQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruDetailQuery, useTeacherPayrollListQuery } from '@/hooks/queries/useGuruQueries';
+import { PaginationControls } from '@/components/molecules/TablePagination';
 import { Card } from '@/components/atoms/Card';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
@@ -28,10 +29,14 @@ export default function PenggajianPage() {
 
   const isTeacher = user?.role === 'teacher';
 
-  // TanStack Queries
-  const { data: allTeachers = [], isLoading: isLoadingGuru } = useGuruQuery(undefined, undefined, !isTeacher && can('list', 'guru'));
-  const { data: payrollRows = [], isLoading: isLoadingPayroll, isError: payrollFailed } =
-    usePayrollQuery(selectedMonth, !isTeacher && can('read', 'penggajian'));
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const handleMonthChange = (date: Date) => {
+    setSelectedDate(date);
+    setPageIndex(0);
+  };
+  const { data: payroll, isLoading, isPlaceholderData, isError: payrollFailed } =
+    useTeacherPayrollListQuery(selectedMonth, pageIndex + 1, pageSize, !isTeacher && can('read', 'penggajian'));
 
   const { data: teacherDetail, isLoading: isLoadingTeacherDetail, isError: teacherPayrollFailed } = useGuruDetailQuery(
     isTeacher ? user?.teacher_id ?? '' : '',
@@ -46,31 +51,11 @@ export default function PenggajianPage() {
   const teacherMissingRates = teacherPayroll?.missing_rate_sessions ?? 0;
   const teacherPayrollStatus = teacherPayroll?.status || 'Draft';
 
-  const payrollData = useMemo(() => {
-    const rowsByTeacher = new Map(payrollRows.map((row) => [row.teacher_id, row]));
-    return allTeachers.map((teacher) => {
-      const row = rowsByTeacher.get(teacher.id);
-      return {
-        ...teacher,
-        total_sessions: row?.total_sessions ?? 0,
-        total_pay: Number(row?.total_amount ?? 0),
-        missing_rate_sessions: row?.missing_rate_sessions ?? 0,
-        status: row?.status ?? 'Draft'
-      };
-    });
-  }, [allTeachers, payrollRows]);
-
-  const missingRates = payrollData.reduce((sum, item) => sum + item.missing_rate_sessions, 0);
-
-  const totalBudget = useMemo(() => {
-    return payrollData.reduce((acc, curr) => acc + curr.total_pay, 0);
-  }, [payrollData]);
-
-  const totalSessionsAll = useMemo(() => {
-    return payrollData.reduce((acc, curr) => acc + curr.total_sessions, 0);
-  }, [payrollData]);
-
-  const isLoading = isLoadingGuru || isLoadingPayroll;
+  const payrollData = payroll?.items ?? [];
+  const pagination = payroll?.meta?.pagination;
+  const missingRates = payroll?.meta?.totals.missingRates ?? 0;
+  const totalBudget = payroll?.meta?.totals.amount ?? 0;
+  const totalSessionsAll = payroll?.meta?.totals.sessions ?? 0;
 
   if (user?.role === 'parent') {
     return (
@@ -119,7 +104,7 @@ export default function PenggajianPage() {
             <DatePicker
               mode="month"
               value={selectedDate}
-              onChange={(d) => setSelectedDate(d)}
+              onChange={handleMonthChange}
               placeholder="Pilih Bulan Rekap"
             />
           </div>
@@ -285,7 +270,7 @@ export default function PenggajianPage() {
           <DatePicker
             mode="month"
             value={selectedDate}
-            onChange={(d) => setSelectedDate(d)}
+            onChange={handleMonthChange}
             placeholder="Pilih Bulan Rekap"
           />
         </div>
@@ -322,7 +307,7 @@ export default function PenggajianPage() {
       </div>
 
       {/* Payroll Table Admin */}
-      {isLoading ? (
+      {isLoading || isPlaceholderData ? (
         <SkeletonTable rows={4} />
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
@@ -353,26 +338,28 @@ export default function PenggajianPage() {
                     >
                       <td className="px-3.5 py-2.5 max-w-[200px]">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <Avatar src={item.photo_url || item.avatar_url} name={item.name} size="sm" className="shrink-0" />
+                          <Avatar src={item.photo_url} name={item.name} size="sm" className="shrink-0" />
                           <div className="min-w-0">
                             <div className="font-bold text-slate-900 text-xs group-hover:text-emerald-700 transition truncate" title={item.name}>{item.name}</div>
-                            <div className="text-[10px] text-slate-400 font-mono truncate" title={item.email}>{item.email}</div>
+                            <div className="text-[10px] text-slate-400 font-mono truncate" title={item.email ?? undefined}>{item.email}</div>
                           </div>
                         </div>
                       </td>
 
                       <td className="px-3.5 py-2.5">
-                        <a
-                          href={formatWaUrl(item.phone)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-emerald-700 hover:text-emerald-900 text-xs flex items-center gap-1.5 transition font-mono"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Chat langsung via WhatsApp"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span className="underline decoration-emerald-300 underline-offset-2">{item.phone}</span>
-                        </a>
+                        {item.phone ? (
+                          <a
+                            href={formatWaUrl(item.phone)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-emerald-700 hover:text-emerald-900 text-xs flex items-center gap-1.5 transition font-mono"
+                            onClick={(e) => e.stopPropagation()}
+                            title="Chat langsung via WhatsApp"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="underline decoration-emerald-300 underline-offset-2">{item.phone}</span>
+                          </a>
+                        ) : '—'}
                       </td>
 
                       <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700">
@@ -417,6 +404,21 @@ export default function PenggajianPage() {
               </tbody>
             </table>
           </div>
+          {pagination && (
+            <PaginationControls
+              pageIndex={pagination.page - 1}
+              pageSize={pagination.pageSize}
+              totalPages={pagination.totalPages}
+              totalRows={pagination.total}
+              canGoBack={pageIndex > 0}
+              canGoForward={pagination.hasNextPage}
+              onPageChange={setPageIndex}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPageIndex(0);
+              }}
+            />
+          )}
         </Card>
       )}
     </div>

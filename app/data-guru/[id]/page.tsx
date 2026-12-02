@@ -670,7 +670,7 @@ export default function DetailGuruPage() {
       {activeTab === 'murid' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {studentList.length > 0 ? (
-            studentList.map((std: any) => (
+            studentList.map((std) => (
               <Card key={std.id} className="p-4 sm:p-6 space-y-4 bg-white border border-slate-200 shadow-xs hover:shadow-md transition min-w-0">
                 <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                   <Avatar src={std.avatar_url} name={std.name} size="lg" className="ring-2 ring-amber-400 shrink-0" />

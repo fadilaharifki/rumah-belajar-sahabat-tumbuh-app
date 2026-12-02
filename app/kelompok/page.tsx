@@ -15,7 +15,7 @@ import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useStudentOptionsQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
-import type { ApiResponse } from '@/lib/api-response';
+import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { toast } from '@/stores/useToastStore';
 
 export default function KelompokPage() {
@@ -33,21 +33,25 @@ export default function KelompokPage() {
   const [roster, setRoster] = useState<string[]>([]);
   const [archiveTarget, setArchiveTarget] = useState<LearningGroup | null>(null);
 
-  const groupsQuery = useQuery<LearningGroup[]>({
-    queryKey: ['learning-groups', user?.id],
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const groupsQuery = useQuery({
+    queryKey: ['learning-groups', user?.id, pageIndex, pageSize],
     enabled: Boolean(user?.id) && can('read', 'kelompok'),
     queryFn: async () => {
-      const response = await fetch('/api/groups');
-      const body: ApiResponse<LearningGroup[]> = await response.json();
+      const params = new URLSearchParams({ page: String(pageIndex + 1), pageSize: String(pageSize) });
+      const response = await fetch(`/api/groups?${params}`);
+      const body: ApiResponse<LearningGroup[], { pagination: Pagination }> = await response.json();
       if (!body.success) throw new Error(body.error.message);
-      return body.data;
+      if (!body.meta?.pagination) throw new Error('Informasi halaman kelompok tidak tersedia.');
+      return { groups: body.data, pagination: body.meta.pagination };
     }
   });
   const teacherOptions = teachers.filter((teacher) => teacher.status === 'Aktif')
     .map((teacher) => ({ value: teacher.id, label: teacher.name }));
   const studentOptions = students
     .map((student) => ({ value: student.id, label: `${student.name} - ${student.grade}` }));
-  const groups = groupsQuery.data ?? [];
+  const groups = groupsQuery.data?.groups ?? [];
 
   const createMutation = useMutation({
     mutationFn: async (title: FormDataEntryValue | null) => {
@@ -74,6 +78,7 @@ export default function KelompokPage() {
     },
     onSuccess: () => {
       setArchiveTarget(null);
+      if (groups.length === 1 && pageIndex > 0) setPageIndex(pageIndex - 1);
       for (const key of ['learning-groups', 'group-schedule-options', 'weekly-group-schedules', 'group-meetings']) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
@@ -109,6 +114,11 @@ export default function KelompokPage() {
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{groupsQuery.error.message}</p>
       ) : (
         <GroupSchedules groups={groups} students={studentOptions} canManage={canManage}
+          pagination={{ pageIndex, pageSize }} totalGroups={groupsQuery.data?.pagination.total ?? 0}
+          onPaginationChange={(next) => {
+            setPageIndex(next.pageSize === pageSize ? next.pageIndex : 0);
+            setPageSize(next.pageSize);
+          }}
           onArchiveGroup={canArchive ? (group) => { archiveMutation.reset(); setArchiveTarget(group); } : undefined} />
       )}
 
