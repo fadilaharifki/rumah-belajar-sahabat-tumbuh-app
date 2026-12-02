@@ -1,6 +1,9 @@
 import { apiError, handleApiError } from '@/lib/api-response';
 import { getSessionClient } from '@/lib/serverAuth';
 
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+export const isGroupId = (value: unknown): value is string => typeof value === 'string' && uuidPattern.test(value);
+
 type GroupAction = 'read' | 'create' | 'update' | 'soft_delete';
 type SessionClient = NonNullable<Awaited<ReturnType<typeof getSessionClient>>>;
 

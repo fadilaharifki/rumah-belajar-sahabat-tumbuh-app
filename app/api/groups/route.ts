@@ -1,8 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { apiError, apiSuccess } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
-import { isGroupId } from '../jadwal/group';
-import { groupRpcError, runGroupRequest } from './shared';
+import { isGroupId, groupRpcError, runGroupRequest } from './shared';
 
 export async function GET() {
   return runGroupRequest('GET /api/groups', 'read', async () => {

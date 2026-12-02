@@ -3,6 +3,7 @@ const errorStatuses = {
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  METHOD_NOT_ALLOWED: 405,
   CONFLICT: 409,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
@@ -54,10 +55,10 @@ export function apiPaginated<T>(
   return apiSuccess(data, { meta: { ...meta, pagination } });
 }
 
-export function apiError(code: ApiErrorCode, message: string) {
+export function apiError(code: ApiErrorCode, message: string, headers?: HeadersInit) {
   return Response.json(
     { success: false, error: { code, message } } satisfies ApiResponse<never>,
-    { status: errorStatuses[code] }
+    { status: errorStatuses[code], headers }
   );
 }
 

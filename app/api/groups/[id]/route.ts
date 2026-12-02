@@ -1,6 +1,5 @@
 import { apiError, apiSuccess } from '@/lib/api-response';
-import { isGroupId } from '../../jadwal/group';
-import { groupRpcError, runGroupRequest } from '../shared';
+import { isGroupId, groupRpcError, runGroupRequest } from '../shared';
 
 type GroupParams = { params: Promise<{ id: string }> };
 

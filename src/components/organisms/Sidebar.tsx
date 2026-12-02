@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { 
-  LayoutDashboard, 
-  CalendarDays, 
-  Calculator, 
-  Users, 
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Calculator,
+  Users,
   UsersRound,
-  GraduationCap, 
+  GraduationCap,
   ShieldCheck,
   UserCheck,
   HeartHandshake,
@@ -72,7 +72,7 @@ export const Sidebar: React.FC = () => {
         { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
         { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('list', 'guru') || Boolean(user?.teacher_id && can('read_own', 'guru')) },
         { name: 'Staf', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
-        { name: 'Data Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
+        { name: 'Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
       ],
     },
     {
@@ -111,9 +111,8 @@ export const Sidebar: React.FC = () => {
       )}
 
       <aside
-        className={`fixed top-0 left-0 bottom-0 z-50 bg-white border-r border-slate-200/80 p-3 transition-all duration-300 ease-in-out lg:translate-x-0 ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } ${isSidebarCollapsed ? 'w-20' : 'w-64'} flex flex-col justify-between`}
+        className={`fixed top-0 left-0 bottom-0 z-50 bg-white border-r border-slate-200/80 p-3 transition-all duration-300 ease-in-out lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          } ${isSidebarCollapsed ? 'w-20' : 'w-64'} flex flex-col justify-between`}
       >
         <div className="min-h-0 overflow-y-auto">
           {/* Header Brand & Collapse Button */}
@@ -182,11 +181,10 @@ export const Sidebar: React.FC = () => {
                           onClick={() => closeSidebar()}
                           aria-label={isSidebarCollapsed ? item.name : undefined}
                           title={isSidebarCollapsed ? item.name : undefined}
-                          className={`flex items-center gap-3 p-3 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                            isActive
-                              ? 'bg-emerald-600 text-amber-300 shadow-md shadow-emerald-200 font-semibold'
-                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                          } ${isSidebarCollapsed ? 'justify-center' : ''}`}
+                          className={`flex items-center gap-3 p-3 rounded-xl text-xs font-semibold transition-all duration-150 ${isActive
+                            ? 'bg-emerald-600 text-amber-300 shadow-md shadow-emerald-200 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            } ${isSidebarCollapsed ? 'justify-center' : ''}`}
                         >
                           <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-amber-300' : 'text-slate-400'}`} />
                           {!isSidebarCollapsed && <span className="truncate">{item.name}</span>}

@@ -66,9 +66,9 @@ export default function SchedulePage() {
     queryKey: ['weekly-group-schedules', user?.id],
     enabled: Boolean(user?.id) && can('read', 'jadwal'),
     queryFn: async () => {
-      const response = await fetch('/api/jadwal?category=group');
+      const response = await fetch('/api/schedules?category=group');
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
       return body.data;
     },
     retry: false
@@ -132,9 +132,9 @@ export default function SchedulePage() {
     queryKey: ['group-schedule-options', user?.id],
     enabled: isFormOpen && isGroup && canCreateSchedule,
     queryFn: async () => {
-      const response = await fetch('/api/jadwal?category=group&view=options');
+      const response = await fetch('/api/schedules?category=group&view=options');
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
       return body.data;
     },
     staleTime: 0,
@@ -206,7 +206,7 @@ export default function SchedulePage() {
 
   const createGroupMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch('/api/jadwal', {
+      const response = await fetch('/api/schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -217,7 +217,7 @@ export default function SchedulePage() {
         })
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
     },
     onSuccess: () => {
       setIsFormOpen(false);
@@ -229,9 +229,9 @@ export default function SchedulePage() {
   });
   const endGroupMutation = useMutation({
     mutationFn: async (id: string) => {
-      const response = await fetch(`/api/jadwal/${encodeURIComponent(id)}?category=group`, { method: 'DELETE' });
+      const response = await fetch(`/api/schedules/${encodeURIComponent(id)}?category=group`, { method: 'DELETE' });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
     },
     onSuccess: () => {
       setEndTargetGroup(null);
