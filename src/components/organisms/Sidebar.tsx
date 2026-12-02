@@ -163,17 +163,17 @@ export const Sidebar: React.FC = () => {
                     <div inert={isSidebarCollapsed} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none ${isSidebarCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}>
                       <div className="min-h-0 overflow-hidden">
                         <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-controls={sectionId}
-                            onClick={() => setOpenSections((current) => ({
-                              ...current,
-                              [label]: !current[label],
-                            }))}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-100 ${hasActiveRoute ? 'text-emerald-700' : 'text-slate-500'}`}
-                          >
-                            {label}
-                            <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${isOpen ? '' : '-rotate-90'}`} />
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={sectionId}
+                          onClick={() => setOpenSections((current) => ({
+                            ...current,
+                            [label]: !current[label],
+                          }))}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-100 ${hasActiveRoute ? 'text-emerald-700' : 'text-slate-500'}`}
+                        >
+                          {label}
+                          <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${isOpen ? '' : '-rotate-90'}`} />
                         </button>
                       </div>
                     </div>

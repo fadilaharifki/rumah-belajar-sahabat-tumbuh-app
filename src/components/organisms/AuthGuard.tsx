@@ -108,16 +108,16 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
               Halaman <strong className="text-slate-900">{pathname}</strong> membutuhkan izin (ability): {' '}
               <span className="font-semibold text-emerald-800">
                 {pathname.startsWith('/teachers/') ? 'teachers:read atau teachers:read_own' : reqPerm ? `${ROUTE_PERMISSIONS[reqPerm].resource}:${ROUTE_PERMISSIONS[reqPerm].action}` : 'Khusus Peran Tertentu'}
-              </span>.
-            </p>
-          </div>
+              </span >.
+            </p >
+          </div >
           <div className="pt-2">
             <Button variant="primary" onClick={() => router.push('/')} className="w-full">
               <ArrowLeft className="w-4 h-4 mr-1 text-amber-300" /> Kembali ke Dashboard
             </Button>
           </div>
-        </Card>
-      </div>
+        </Card >
+      </div >
     );
   }
 
