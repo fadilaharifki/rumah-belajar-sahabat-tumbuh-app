@@ -1,9 +1,10 @@
-const CACHE_NAME = 'sahabat-tumbuh-v1';
+const CACHE_NAME = 'sahabat-tumbuh-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable.png',
   '/apple-touch-icon.png',
   '/favicon.ico'
 ];

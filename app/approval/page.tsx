@@ -35,7 +35,7 @@ import {
   type GroupReviewStatus,
   type GroupApprovalItem
 } from '@/hooks/queries/useApprovalQueries';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { Card } from '@/components/atoms/Card';
 import { Textarea } from '@/components/atoms/Textarea';
 import { Label } from '@/components/atoms/Label';
@@ -210,7 +210,7 @@ export default function ApprovalEvaluasiPage() {
   const { can } = useAbility();
 
   const isOwner = user?.role === 'admin';
-  const hasApprovePrivilege = can('approve', 'presensi');
+  const hasApprovePrivilege = can('approve', 'attendance');
 
   // Filter State
   const [activeTab, setActiveTab] = useState<'pending' | 'revision' | 'valid' | 'invalid' | 'all'>('pending');
@@ -227,7 +227,8 @@ export default function ApprovalEvaluasiPage() {
     teacherId: selectedTeacherId
   });
 
-  const { data: teachers = [] } = useGuruQuery();
+  const { data: teachers = [], isLoading: teacherOptionsLoading, error: teacherOptionsError, refetch: refetchTeacherOptions } =
+    useGuruOptionsQuery(isOwner);
   const executeApprovalMutation = useExecuteApprovalMutation();
   const [groupReviewItem, setGroupReviewItem] = useState<GroupApprovalItem | null>(null);
 
@@ -471,7 +472,16 @@ export default function ApprovalEvaluasiPage() {
                     onChange={(val) => setSelectedTeacherId(val || 'all')}
                     isSearchable
                     isClearable={false}
+                    disabled={teacherOptionsLoading || Boolean(teacherOptionsError)}
                   />
+                  {teacherOptionsError && (
+                    <div role="alert" className="mt-1 text-xs text-rose-700">
+                      {teacherOptionsError.message}{' '}
+                      <button type="button" onClick={() => void refetchTeacherOptions()} className="underline">
+                        Coba lagi
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

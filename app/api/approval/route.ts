@@ -1,4 +1,6 @@
-import { NextResponse } from 'next/server';
+import { sql, type SQL } from 'drizzle-orm';
+import { apiError, apiSuccess, handleApiError } from '@/lib/api-response';
+import { getDatabase } from '@/lib/database';
 import { checkServerPermission, getSessionClient } from '@/lib/serverAuth';
 import { hasEvaluation } from '@/utils/evaluation';
 
@@ -21,15 +23,92 @@ interface GroupMeetingForReview {
   students: { id: string; name: string; attendance_id: string | null }[];
 }
 
+type Teacher = {
+  id: string;
+  user_id: string | null;
+  name: string;
+  email: string;
+  photo_url: string | null;
+  phone: string | null;
+  session_rate: number | null;
+  supervisor_id: string | null;
+};
+
+type Student = { id: string; name: string; grade: string | null; avatar_url: string | null };
+type Attendance = {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  date: string;
+  check_in: string;
+  check_out: string | null;
+  duration_minutes: number | null;
+  group_meeting_id: string | null;
+  honor_amount: number | null;
+  status: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  approval_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  students: Student | null;
+};
+
+type Journal = {
+  id: string;
+  attendance_id: string | null;
+  teacher_id: string;
+  student_id: string;
+  session_date: string;
+  session_number: number | null;
+  start_time: string | null;
+  end_time: string | null;
+  session_fee: number | null;
+  activities?: string;
+  results_recommendations?: string;
+  materi_ajar?: string;
+  notes?: string;
+  catatan_progress?: string;
+  photo_url: string | null;
+  approval_status: string | null;
+  rejection_reason: string | null;
+  approver_id: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  students?: Student | null;
+};
+
+const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const emptyCounts = { pending: 0, revision: 0, valid: 0, invalid: 0, total: 0 };
+const studentJson = sql`case when student.id is not null then jsonb_build_object(
+  'id', student.id, 'name', student.name, 'grade', student.grade, 'avatar_url', student.avatar_url
+) end`;
+
+function matchIds(column: SQL, ids: string[]) {
+  return sql`${column} = any(${'{' + ids.join(',') + '}'}::uuid[])`;
+}
+
+function inMonth(column: SQL, startDate: string | null) {
+  return startDate ? sql`and ${column} >= ${startDate}::date
+    and ${column} < ${startDate}::date + interval '1 month'` : sql.empty();
+}
+
+async function readAttendance(filter: SQL) {
+  const rows = await getDatabase().execute<{ record: Attendance }>(sql`
+    select to_jsonb(a) || jsonb_build_object('students', ${studentJson}) as record
+    from public.attendance_records a
+    left join public.students student on student.id = a.student_id
+    where ${filter}
+    order by a.date desc, a.created_at desc
+  `);
+  return rows.map(({ record }) => record);
+}
+
 // GET /api/approval - Fetch session reports for approval scoped by supervisor hierarchy
 export async function GET(request: Request) {
   if (!isSupabaseConfigured) {
-    return NextResponse.json({
-      success: true,
-      data: [],
-      counts: { pending: 0, revision: 0, valid: 0, invalid: 0, total: 0 },
-      source: 'mock'
-    });
+    return apiSuccess([], { meta: { counts: emptyCounts, source: 'mock' } });
   }
 
   try {
@@ -38,14 +117,17 @@ export async function GET(request: Request) {
     const month = searchParams.get('month'); // e.g. '2026-11'
     const teacherIdFilter = searchParams.get('teacher_id');
     const supervisorIdFilter = searchParams.get('supervisor_id');
-    if (month && month !== 'all' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-      return NextResponse.json({ success: false, error: 'Pilih periode yang valid.' }, { status: 400 });
+    if (month && month !== 'all' && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.startsWith('0000'))) {
+      return apiError('VALIDATION_ERROR', 'Select a valid period.');
+    }
+    if ([teacherIdFilter, supervisorIdFilter].some((id) => id && id !== 'all' && !uuidPattern.test(id))) {
+      return apiError('VALIDATION_ERROR', 'Invalid teacher or supervisor ID.');
     }
 
     const client = await getSessionClient();
     const { data: auth } = await client?.auth.getUser() ?? {};
     if (!client || !auth?.user) {
-      return NextResponse.json({ success: false, error: 'Silakan masuk kembali untuk membuka Approval Evaluasi.' }, { status: 401 });
+      return apiError('UNAUTHENTICATED', 'Sign in again to access evaluation approvals.');
     }
 
     const { data: userRecord, error: profileError } = await client.from('users')
@@ -54,22 +136,29 @@ export async function GET(request: Request) {
       .maybeSingle();
     if (profileError) throw profileError;
     if (!userRecord || userRecord.status !== 'Aktif') {
-      return NextResponse.json({ success: false, error: 'Akun aktif diperlukan untuk membuka Approval Evaluasi.' }, { status: 403 });
+      return apiError('FORBIDDEN', 'An active account is required to access evaluation approvals.');
     }
 
     const isOwner = userRecord.category === 'Pemilik' ||
       userRecord.role_id === '11111111-1111-1111-1111-000000000001';
-    if (!isOwner && !(userRecord.role_id && await checkServerPermission(userRecord.role_id, 'presensi:approve', client))) {
-      return NextResponse.json({ success: false, error: 'Anda tidak memiliki izin untuk membuka Approval Evaluasi.' }, { status: 403 });
+    if (!isOwner && !(userRecord.role_id && await checkServerPermission(userRecord.role_id, 'attendance:approve', client))) {
+      return apiError('FORBIDDEN', 'You do not have permission to access evaluation approvals.');
     }
 
-    // 2. Fetch all teachers to resolve supervisor hierarchies and user mappings
-    const { data: allTeachers, error: teacherError } = await client
-      .from('teachers')
-      .select('id, user_id, name, email, photo_url, phone, session_rate, supervisor_id');
+    if (!process.env.DATABASE_URL) {
+      return apiError('DATABASE_UNAVAILABLE', 'The database connection is not configured.');
+    }
 
-    if (teacherError) throw teacherError;
-    const teachersList = allTeachers ?? [];
+    const db = getDatabase();
+    const teacherRows = await db.execute<{ record: Teacher }>(sql`
+      select jsonb_build_object(
+        'id', id, 'user_id', user_id, 'name', name, 'email', email,
+        'photo_url', photo_url, 'phone', phone, 'session_rate', session_rate,
+        'supervisor_id', supervisor_id
+      ) as record
+      from public.teachers
+    `);
+    const teachersList = teacherRows.map(({ record }) => record);
 
     // Collect all unique IDs that can identify the current user across tables
     const userIdentifierSet = new Set<string>();
@@ -116,93 +205,51 @@ export async function GET(request: Request) {
       }
     }
 
-    // 4. Query attendance records for allowed teachers
-    let attQuery = client
-      .from('attendance_records')
-      .select('*, students(id, name, grade, avatar_url)')
-      .in('teacher_id', allowedTeacherIds)
-      .order('date', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    // Calculate valid month date boundaries without out-of-range errors (e.g. Nov 31 -> Nov 30)
-    let startDate: string | null = null;
-    let endDate: string | null = null;
-    if (month && month !== 'all') {
-      const parts = month.split('-');
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      if (!isNaN(y) && !isNaN(m)) {
-        const lastDay = new Date(y, m, 0).getDate();
-        startDate = `${month}-01`;
-        endDate = `${month}-${String(lastDay).padStart(2, '0')}`;
-      }
-    }
-
-    if (startDate && endDate) {
-      attQuery = attQuery.gte('date', startDate).lte('date', endDate);
-    }
-
-    const [initialAttendanceResult, groupResult] = await Promise.all([
-      allowedTeacherIds.length ? attQuery : { data: [], error: null },
+    const startDate = month && month !== 'all' ? `${month}-01` : null;
+    const [attendanceRecords, groupResult] = await Promise.all([
+      allowedTeacherIds.length
+        ? readAttendance(sql`${matchIds(sql`a.teacher_id`, allowedTeacherIds)} ${inMonth(sql`a.date`, startDate)}`)
+        : Promise.resolve<Attendance[]>([]),
+      // The RPC evaluates auth.uid() using the caller's Supabase session.
       client.rpc('list_group_meetings', {
         target_month: startDate,
         target_teacher: teacherIdFilter && teacherIdFilter !== 'all' ? teacherIdFilter : null
       })
     ]);
-    const { data: attendanceData, error: attError } = initialAttendanceResult;
     if (groupResult.error) throw groupResult.error;
 
-    if (attError) {
-      console.warn('Approval attendance query error:', attError.message);
-      return NextResponse.json({ success: false, error: attError.message }, { status: 400 });
-    }
-
     const meetings = (groupResult.data ?? []) as GroupMeetingForReview[];
-    const attendanceRecords: Record<string, any>[] = attendanceData ?? [];
+    const allowedTeachers = new Set(allowedTeacherIds);
     const knownAttendanceIds = new Set(attendanceRecords.map((attendance) => attendance.id));
     const missingGroupAttendanceIds = meetings.filter((meeting) => meeting.can_approve)
       .flatMap((meeting) => meeting.students.flatMap(({ attendance_id }) =>
         attendance_id && !knownAttendanceIds.has(attendance_id) ? [attendance_id] : []));
     if (missingGroupAttendanceIds.length) {
-      const { data, error } = await client.from('attendance_records')
-        .select('*, students(id, name, grade, avatar_url)').in('id', missingGroupAttendanceIds);
-      if (error) throw error;
-      attendanceRecords.push(...(data ?? []));
+      attendanceRecords.push(...await readAttendance(matchIds(sql`a.id`, missingGroupAttendanceIds)));
     }
-    const attIds = attendanceRecords.map((a: any) => a.id);
     const journalAttendanceIds = [...new Set([
-      ...attIds,
-      ...meetings.filter((meeting) => meeting.can_approve || allowedTeacherIds.includes(meeting.teacher_id))
+      ...attendanceRecords.map((attendance) => attendance.id),
+      ...meetings.filter((meeting) => meeting.can_approve || allowedTeachers.has(meeting.teacher_id))
         .flatMap((meeting) => meeting.students.flatMap((student) => student.attendance_id ? [student.attendance_id] : []))
     ])];
 
-    // 5. Query session logs for these attendance records AND for allowed teachers
-    let sessionLogs: any[] = [];
-    if (journalAttendanceIds.length > 0) {
-      const { data: logData, error: logError } = await client
-        .from('learning_sessions')
-        .select('*')
-        .eq('kind', 'journal')
-        .in('attendance_id', journalAttendanceIds);
-      if (logError) throw logError;
-      sessionLogs = logData || [];
+    const [sessionLogs, standaloneData] = await Promise.all([
+      journalAttendanceIds.length ? db.execute<{ record: Journal }>(sql`
+        select to_jsonb(j) as record from public.learning_sessions j
+        where j.kind = 'journal' and ${matchIds(sql`j.attendance_id`, journalAttendanceIds)}
+      `) : [],
+      allowedTeacherIds.length ? db.execute<{ record: Journal }>(sql`
+        select to_jsonb(j) || jsonb_build_object('students', ${studentJson}) as record
+        from public.learning_sessions j
+        left join public.students student on student.id = j.student_id
+        where j.kind = 'journal' and j.attendance_id is null
+          and ${matchIds(sql`j.teacher_id`, allowedTeacherIds)} ${inMonth(sql`j.session_date`, startDate)}
+      `) : [],
+    ]);
+    const logMap = new Map<string, Journal>();
+    for (const { record } of sessionLogs) {
+      if (record.attendance_id && hasEvaluation(record)) logMap.set(record.attendance_id, record);
     }
-
-    // Also fetch standalone session logs that might not have matching attendance records
-    let standaloneLogQuery = client
-      .from('learning_sessions')
-      .select('*, students!fk_session_logs_student(id, name, grade, avatar_url)')
-      .eq('kind', 'journal')
-      .is('attendance_id', null)
-      .in('teacher_id', allowedTeacherIds);
-    if (startDate && endDate) {
-      standaloneLogQuery = standaloneLogQuery.gte('session_date', startDate).lte('session_date', endDate);
-    }
-    const { data: standaloneData, error: standaloneError } = allowedTeacherIds.length
-      ? await standaloneLogQuery : { data: [], error: null };
-    if (standaloneError) throw standaloneError;
-    const logMap = new Map<string, any>();
-    sessionLogs.filter(hasEvaluation).forEach((journal) => logMap.set(journal.attendance_id, journal));
     const readyMeetingIds = new Set(meetings.filter((meeting) => {
       const present = meeting.students.filter((student) => student.attendance_id !== null);
       return present.length > 0 && present.every((student) => {
@@ -213,38 +260,35 @@ export async function GET(request: Request) {
       });
     }).map((meeting) => meeting.id));
 
-    // 6. Query approver users to show approver names
-    const approverIds = Array.from(
-      new Set(attendanceRecords.map((a: any) => a.approved_by).filter(Boolean))
-    );
-    const supervisorUserIds = Array.from(
-      new Set(teachersList.map((t) => t.supervisor_id).filter(Boolean))
-    );
-    const userIdsToFetch = Array.from(new Set([...approverIds, ...supervisorUserIds]));
+    const userIdsToFetch = [...new Set([
+      ...attendanceRecords.map((attendance) => attendance.approved_by),
+      ...standaloneData.map(({ record }) => record.approver_id),
+      ...teachersList.map((teacher) => teacher.supervisor_id),
+    ].filter((id): id is string => Boolean(id)))];
 
     const usersMap = new Map<string, string>();
     if (userIdsToFetch.length > 0) {
-      const { data: usersData } = await client
-        .from('users')
-        .select('id, auth_user_id, full_name')
-        .in('id', userIdsToFetch);
-      (usersData || []).forEach((u: any) => {
-        if (u.id) usersMap.set(u.id, u.full_name);
-        if (u.auth_user_id) usersMap.set(u.auth_user_id, u.full_name);
-      });
+      const usersData = await db.execute<{ id: string; auth_user_id: string | null; full_name: string }>(sql`
+        select id, auth_user_id, full_name from public.users
+        where ${matchIds(sql`id`, userIdsToFetch)} or ${matchIds(sql`auth_user_id`, userIdsToFetch)}
+      `);
+      for (const user of usersData) {
+        usersMap.set(user.id, user.full_name);
+        if (user.auth_user_id) usersMap.set(user.auth_user_id, user.full_name);
+      }
     }
 
     const teacherMap = new Map(teachersList.map((t) => [t.id, t]));
 
     // 7. Format and merge approval data
     const allItems = attendanceRecords
-      .filter((att: any) => logMap.has(att.id) &&
+      .filter((att) => logMap.has(att.id) &&
         (!att.group_meeting_id || readyMeetingIds.has(att.group_meeting_id)))
-      .map((att: any) => {
+      .map((att) => {
         const teacher = teacherMap.get(att.teacher_id);
         const log = logMap.get(att.id);
-        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Guru Senior') : 'Pemilik Utama';
-        const approverName = att.approved_by ? (usersMap.get(att.approved_by) || 'Atasan') : null;
+        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Senior Teacher') : 'Owner';
+        const approverName = att.approved_by ? (usersMap.get(att.approved_by) || 'Supervisor') : null;
 
         return {
           kind: 'journal' as const,
@@ -265,7 +309,7 @@ export async function GET(request: Request) {
 
           teacher: {
             id: teacher?.id || att.teacher_id,
-            name: teacher?.name || 'Guru Pengajar',
+            name: teacher?.name || 'Teacher',
             photo_url: teacher?.photo_url || '',
             phone: teacher?.phone || '',
             session_rate: teacher?.session_rate || 20000,
@@ -275,8 +319,8 @@ export async function GET(request: Request) {
 
           student: {
             id: att.students?.id || att.student_id,
-            name: att.students?.name || 'Siswa Bimbingan',
-            grade: att.students?.grade || 'SD',
+            name: att.students?.name || 'Student',
+            grade: att.students?.grade || 'Elementary',
             avatar_url: att.students?.avatar_url || ''
           },
 
@@ -295,12 +339,12 @@ export async function GET(request: Request) {
       });
 
     // Also include any standalone session logs for allowed teachers not yet in attendanceRecords
-    const standaloneItems = (standaloneData || [])
+    const standaloneItems = standaloneData.map(({ record }) => record)
       .filter(hasEvaluation)
-      .map((log: any) => {
+      .map((log) => {
         const teacher = teacherMap.get(log.teacher_id);
-        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Guru Senior') : 'Pemilik Utama';
-        const approverName = log.approver_id ? (usersMap.get(log.approver_id) || 'Atasan') : null;
+        const supervisorName = teacher?.supervisor_id ? (usersMap.get(teacher.supervisor_id) || 'Senior Teacher') : 'Owner';
+        const approverName = log.approver_id ? (usersMap.get(log.approver_id) || 'Supervisor') : null;
 
         return {
           kind: 'journal' as const,
@@ -319,7 +363,7 @@ export async function GET(request: Request) {
 
           teacher: {
             id: teacher?.id || log.teacher_id,
-            name: teacher?.name || 'Guru Pengajar',
+            name: teacher?.name || 'Teacher',
             photo_url: teacher?.photo_url || '',
             phone: teacher?.phone || '',
             session_rate: teacher?.session_rate || log.session_fee || 20000,
@@ -329,8 +373,8 @@ export async function GET(request: Request) {
 
           student: {
             id: log.students?.id || log.student_id,
-            name: log.students?.name || 'Siswa Bimbingan',
-            grade: log.students?.grade || 'SD',
+            name: log.students?.name || 'Student',
+            grade: log.students?.grade || 'Elementary',
             avatar_url: log.students?.avatar_url || ''
           },
 
@@ -408,22 +452,26 @@ export async function GET(request: Request) {
       filteredResult = combinedItems.filter((i) => i.status === 'Invalid');
     }
 
-    return NextResponse.json({
-      success: true,
-      data: filteredResult,
-      counts: {
-        pending: pendingCount,
-        revision: revisionCount,
-        valid: validCount,
-        invalid: invalidCount,
-        total: totalCount
-      },
-      supervisees: !isOwner ? allowedTeacherIds : undefined,
-      message: !isOwner && !allowedTeacherIds.length && !groupItems.length
-        ? 'Belum ada sesi yang dapat ditinjau untuk periode ini.' : undefined
+    return apiSuccess(filteredResult, {
+      meta: {
+        counts: {
+          pending: pendingCount,
+          revision: revisionCount,
+          valid: validCount,
+          invalid: invalidCount,
+          total: totalCount
+        },
+        supervisees: isOwner ? undefined : allowedTeacherIds,
+        message: !isOwner && !allowedTeacherIds.length && !groupItems.length
+          ? 'There are no sessions to review for this period.' : undefined
+      }
     });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } catch (error) {
+    return handleApiError(error, {
+      context: 'GET /api/approval',
+      message: 'Failed to load evaluation approvals.',
+      database: true,
+      databaseMessage: 'The database is temporarily unavailable. Try again shortly.',
+    });
   }
 }
-

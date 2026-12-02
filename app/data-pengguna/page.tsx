@@ -1,92 +1,99 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
   SortingState,
+  PaginationState,
   RowSelectionState
 } from '@tanstack/react-table';
-import { UserCheck, Search, Mail, ArrowUpDown, ArrowUp, ArrowDown, Check, Power, ShieldAlert, Filter } from 'lucide-react';
-import { useRoleStore } from '@/stores/useRoleStore';
-import { useRolesQuery } from '@/hooks/queries/useRolesQueries';
+import { UserCheck, Mail, ArrowUpDown, ArrowUp, ArrowDown, Check, Power } from 'lucide-react';
+import { useRoleOptionsQuery } from '@/hooks/queries/useRolesQueries';
 import {
-  useUsersQuery,
+  useUserListQuery,
   useUpdateUserMutation,
   UserAccountItem
 } from '@/hooks/queries/useUsersQueries';
-import { toast } from '@/stores/useToastStore';
 import { Card } from '@/components/atoms/Card';
 import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
-import { Input } from '@/components/atoms/Input';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { Select } from '@/components/atoms/Select';
 import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 
 export default function DataPenggunaPage() {
-  const { data: dbRoles = [] } = useRolesQuery();
-  const { roles: storeRoles } = useRoleStore();
+  const { data: availableRoles, isPending: rolesPending, error: rolesError, refetch: refetchRoles } = useRoleOptionsQuery();
+  const roleOptions = useMemo(
+    () => availableRoles?.map(({ id, name }) => ({ value: id, label: name })) ?? [],
+    [availableRoles]
+  );
+  const rolePlaceholder = rolesPending ? 'Memuat peran…' : 'Pilih peran';
 
-  const availableRoles = useMemo(() => {
-    return dbRoles.length > 0 ? dbRoles : storeRoles;
-  }, [dbRoles, storeRoles]);
-
-  // Backend Filter State (hits BE API /api/users?category=...)
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const activeSortBy = sorting[0]?.id;
-  const activeSortOrder = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
-
-  // TanStack Query Hooks with live BE filtering & sorting
-  const { data: usersList = [], isLoading, isFetching } = useUsersQuery(selectedCategory, undefined, activeSortBy, activeSortOrder);
-  const updateUserMutation = useUpdateUserMutation();
-
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [globalFilter, setGlobalFilter] = useState('');
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const activeSort = sorting[0];
+
+  const { data: userList, isLoading, isFetching, error: usersError, refetch: refetchUsers } =
+    useUserListQuery({
+      category: selectedCategory,
+      search: globalFilter,
+      page: pagination.pageIndex + 1,
+      pageSize: pagination.pageSize,
+      sortBy: activeSort?.id,
+      sortOrder: activeSort ? (activeSort.desc ? 'desc' : 'asc') : undefined,
+    });
+  const usersList = userList?.data ?? [];
+  const { mutate: updateUser } = useUpdateUserMutation();
+
+  const resetPage = useCallback(() => {
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+    setRowSelection({});
+  }, []);
+
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    resetPage();
+  }, [resetPage]);
 
   // Bulk Assign Target Role State
-  const [bulkTargetRoleId, setBulkTargetRoleId] = useState('');
-
-  React.useEffect(() => {
-    if (availableRoles.length > 0 && !bulkTargetRoleId) {
-      setBulkTargetRoleId(availableRoles[0]?.id || '22222222-2222-2222-2222-000000000002');
-    }
-  }, [availableRoles, bulkTargetRoleId]);
+  const [selectedBulkRoleId, setSelectedBulkRoleId] = useState('');
+  const bulkTargetRoleId = roleOptions.some(({ value }) => value === selectedBulkRoleId)
+    ? selectedBulkRoleId
+    : roleOptions[0]?.value ?? '';
 
   // Single Role Change Handler
-  const handleSingleRoleChange = (userId: string, targetRoleId: string) => {
-    updateUserMutation.mutate({ userId, role_id: targetRoleId });
-  };
+  const handleSingleRoleChange = useCallback((userId: string, targetRoleId: string) => {
+    updateUser({ userId, role_id: targetRoleId });
+  }, [updateUser]);
 
   // Toggle Account Active / Inactive Status
-  const handleToggleStatus = (user: UserAccountItem) => {
+  const handleToggleStatus = useCallback((user: UserAccountItem) => {
     const nextStatus = user.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
-    updateUserMutation.mutate({ userId: user.id, status: nextStatus });
-  };
+    updateUser({ userId: user.id, status: nextStatus });
+  }, [updateUser]);
 
   // Bulk Assign Roles Handler
   const handleBulkAssignRole = () => {
-    const selectedIndices = Object.keys(rowSelection).map(Number);
-    if (selectedIndices.length === 0) return;
+    const selectedUsers = usersList.filter((user) => rowSelection[user.id]);
+    if (!selectedUsers.length) return;
 
-    const selectedUsers = selectedIndices.map((idx) => usersList[idx]).filter(Boolean);
-    const targetRole = availableRoles.find((r) => r.id === bulkTargetRoleId);
+    const targetRole = availableRoles?.find((r) => r.id === bulkTargetRoleId);
     if (!targetRole) return;
 
     selectedUsers.forEach((u) => {
-      updateUserMutation.mutate({ userId: u.id, role_id: bulkTargetRoleId });
+      updateUser({ userId: u.id, role_id: bulkTargetRoleId });
     });
 
     setRowSelection({});
-    toast.success(`Berhasil memperbarui peran (${targetRole.name}) untuk ${selectedUsers.length} pengguna terdaftar!`);
   };
 
   const columns = useMemo<ColumnDef<UserAccountItem>[]>(
@@ -173,7 +180,9 @@ export default function DataPenggunaPage() {
         cell: (info) => (
           <div className="w-56">
             <Select
-              options={availableRoles.map((r) => ({ value: r.id, label: r.name }))}
+              options={roleOptions}
+              placeholder={rolePlaceholder}
+              disabled={roleOptions.length === 0}
               value={info.getValue() as string}
               onChange={(val) => handleSingleRoleChange(info.row.original.id, val)}
               isSearchable
@@ -221,32 +230,31 @@ export default function DataPenggunaPage() {
         }
       }
     ],
-    [availableRoles, updateUserMutation]
+    [roleOptions, rolePlaceholder, handleSingleRoleChange, handleToggleStatus]
   );
 
   const table = useReactTable({
     data: usersList,
     columns,
-    state: {
-      globalFilter,
-      sorting,
-      rowSelection
+    state: { sorting, rowSelection, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: userList?.pagination.total ?? 0,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      resetPage();
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
+    onPaginationChange: (updater) => {
+      setPagination(updater);
+      setRowSelection({});
+    },
     onRowSelectionChange: setRowSelection,
+    getRowId: (row) => row.id,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
 
-  const selectedCount = Object.keys(rowSelection).length;
+  const selectedCount = table.getSelectedRowModel().rows.length;
 
   return (
     <div className="space-y-3.5">
@@ -279,19 +287,17 @@ export default function DataPenggunaPage() {
                   { value: 'Pemilik', label: 'Pemilik / Super Admin' }
                 ]}
                 value={selectedCategory}
-                onChange={(val) => setSelectedCategory(val)}
+                onChange={(val) => {
+                  setSelectedCategory(val);
+                  resetPage();
+                }}
                 placeholder="Filter Kategori..."
                 isSearchable={false}
               />
             </div>
 
             <div className="w-full sm:w-56">
-              <Input
-                icon={Search}
-                placeholder="Cari pengguna, email..."
-                value={globalFilter}
-                onChange={(e) => setGlobalFilter(e.target.value)}
-              />
+              <SearchInput placeholder="Cari pengguna, email..." onSearch={handleSearch} />
             </div>
 
             {isFetching && (
@@ -302,6 +308,15 @@ export default function DataPenggunaPage() {
           </div>
         </div>
 
+        {rolesError && (
+          <div role="alert" className="flex items-center gap-2 text-xs text-rose-700">
+            {rolesError.message}
+            <button type="button" onClick={() => void refetchRoles()} className="font-semibold underline">
+              Coba lagi
+            </button>
+          </div>
+        )}
+
         {/* BULK ACTION BAR INTEGRATED */}
         {selectedCount > 0 && (
           <div className="flex flex-wrap items-center gap-2 p-2 bg-emerald-50 rounded-xl border border-emerald-200 animate-in fade-in w-full">
@@ -311,15 +326,17 @@ export default function DataPenggunaPage() {
 
             <div className="w-48 sm:w-56">
               <Select
-                options={availableRoles.map((r) => ({ value: r.id, label: `Assign: ${r.name}` }))}
+                options={roleOptions}
+                placeholder={rolePlaceholder}
+                disabled={roleOptions.length === 0}
                 value={bulkTargetRoleId}
-                onChange={(val) => setBulkTargetRoleId(val)}
+                onChange={(val) => setSelectedBulkRoleId(val)}
                 isSearchable
                 isClearable={false}
               />
             </div>
 
-            <Button variant="primary" size="sm" onClick={handleBulkAssignRole} className="shadow-xs text-xs">
+            <Button variant="primary" size="sm" onClick={handleBulkAssignRole} disabled={!bulkTargetRoleId} className="shadow-xs text-xs">
               <Check className="w-4 h-4 mr-1 text-amber-300" /> Terapkan Role Terpilih
             </Button>
           </div>
@@ -329,6 +346,13 @@ export default function DataPenggunaPage() {
       {/* TanStack Table dengan Skeleton State */}
       {isLoading ? (
         <SkeletonTable rows={5} />
+      ) : usersError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {usersError.message}
+          <button type="button" onClick={() => void refetchUsers()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
           <div className="overflow-x-auto">

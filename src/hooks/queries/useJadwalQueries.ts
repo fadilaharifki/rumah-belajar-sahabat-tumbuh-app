@@ -1,4 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ApiResponse } from '@/lib/api-response';
+import { scheduleWeekdays, toApiWeekday, type ScheduleWeekday } from '@/lib/schedule-values';
 import { toast } from '@/stores/useToastStore';
 
 export interface ScheduleItem {
@@ -18,6 +20,19 @@ export interface ScheduleItem {
   status: string;
 }
 
+type ApiSchedule = Omit<ScheduleItem, 'day_of_week' | 'status'> & {
+  day_of_week: ScheduleWeekday;
+  status: 'active' | 'inactive';
+};
+
+function toApiPayload<T extends { day_of_week?: string; status?: string }>(payload: T) {
+  return {
+    ...payload,
+    day_of_week: payload.day_of_week ? toApiWeekday(payload.day_of_week) ?? payload.day_of_week : undefined,
+    status: payload.status === 'Aktif' ? 'active' : payload.status === 'Nonaktif' ? 'inactive' : payload.status,
+  };
+}
+
 export const JADWAL_QUERY_KEY = ['jadwal'];
 
 // Hook for fetching all Schedules with staleTime: 0
@@ -25,10 +40,15 @@ export function useJadwalQuery() {
   return useQuery<ScheduleItem[]>({
     queryKey: JADWAL_QUERY_KEY,
     queryFn: async () => {
-      const res = await fetch('/api/jadwal');
+      const res = await fetch('/api/schedules');
       if (!res.ok) throw new Error('Gagal mengambil data jadwal ngajar');
-      const json = await res.json();
-      return json.data || [];
+      const json: ApiResponse<ApiSchedule[]> = await res.json();
+      if (!json.success) throw new Error(json.error.message);
+      return json.data.map((schedule) => ({
+        ...schedule,
+        day_of_week: scheduleWeekdays[schedule.day_of_week],
+        status: schedule.status === 'inactive' ? 'Nonaktif' : 'Aktif',
+      }));
     },
     staleTime: 0,
     refetchOnMount: true
@@ -48,23 +68,23 @@ export function useCreateJadwalMutation() {
       room?: string;
       status?: string;
     }) => {
-      const res = await fetch('/api/jadwal', {
+      const res = await fetch('/api/schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newJadwal)
+        body: JSON.stringify(toApiPayload(newJadwal))
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal menambahkan jadwal ngajar baru');
+        throw new Error(err.error?.message || 'Gagal menambahkan jadwal ngajar baru');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: JADWAL_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
-      toast.success(data?.message || 'Jadwal ngajar baru berhasil ditambahkan!');
+      toast.success('Jadwal ngajar baru berhasil ditambahkan!');
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || 'Gagal menambahkan jadwal ngajar baru!');
     }
   });
@@ -87,23 +107,23 @@ export function useUpdateJadwalMutation() {
       room?: string;
       status?: string;
     }) => {
-      const res = await fetch(`/api/jadwal/${id}`, {
+      const res = await fetch(`/api/schedules/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(toApiPayload(payload))
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal memperbarui jadwal ngajar');
+        throw new Error(err.error?.message || 'Gagal memperbarui jadwal ngajar');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: JADWAL_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
-      toast.success(data?.message || 'Jadwal ngajar berhasil diperbarui!');
+      toast.success('Jadwal ngajar berhasil diperbarui!');
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || 'Gagal memperbarui jadwal ngajar!');
     }
   });
@@ -114,19 +134,19 @@ export function useDeleteJadwalMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/jadwal/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/schedules/${id}`, { method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal menghapus jadwal ngajar');
+        throw new Error(err.error?.message || 'Gagal menghapus jadwal ngajar');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: JADWAL_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
-      toast.error(data?.message || 'Jadwal ngajar berhasil dihapus.');
+      toast.success('Jadwal ngajar berhasil dihapus.');
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || 'Gagal menghapus jadwal ngajar!');
     }
   });

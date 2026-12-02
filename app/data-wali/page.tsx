@@ -1,18 +1,15 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
+  PaginationState,
   SortingState
 } from '@tanstack/react-table';
-import { Users, Plus, Search, Phone, Mail, MapPin, Eye, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, Key, Copy, Check, MessageCircle, AlertTriangle, UserPlus, CheckSquare, GraduationCap, HeartHandshake } from 'lucide-react';
+import { Plus, Mail, MapPin, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, Key, Copy, Check, MessageCircle, AlertTriangle, UserPlus, CheckSquare, GraduationCap, HeartHandshake } from 'lucide-react';
 import {
   useWaliQuery,
   useCreateWaliMutation,
@@ -27,24 +24,40 @@ import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
+import { WhatsAppInput, toWhatsAppDigits } from '@/components/atoms/WhatsAppInput';
 import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 import { formatWaUrl } from '@/utils/formatters';
 
+const emptyGuardians: WaliItem[] = [];
+
 export default function DataWaliPage() {
-  const router = useRouter();
   const { can } = useAbility();
 
+  const [globalFilter, setGlobalFilter] = useState('');
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [sorting, setSorting] = useState<SortingState>([]);
   const activeSortBy = sorting[0]?.id;
   const activeSortOrder = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
 
   // TanStack Query Hooks for Wali with BE sorting
-  const { data: waliList = [], isLoading } = useWaliQuery(activeSortBy, activeSortOrder);
+  const { data: list, isLoading, error: listError, refetch } = useWaliQuery({
+    page: pagination.pageIndex + 1,
+    pageSize: pagination.pageSize,
+    search: globalFilter,
+    sortBy: activeSortBy,
+    sortOrder: activeSortOrder,
+  });
+  const waliList = list?.guardians ?? emptyGuardians;
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, []);
   const createWaliMutation = useCreateWaliMutation();
   const updateWaliMutation = useUpdateWaliMutation();
   const deleteWaliMutation = useDeleteWaliMutation();
@@ -54,12 +67,11 @@ export default function DataWaliPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
 
-  const toggleSelectAll = (allList: WaliItem[]) => {
-    if (selectedIds.length === allList.length && allList.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(allList.map((w) => w.id));
-    }
+  const toggleSelectAll = (pageGuardians: WaliItem[]) => {
+    const pageIds = pageGuardians.map(({ id }) => id);
+    setSelectedIds((current) => pageIds.every((id) => current.includes(id))
+      ? current.filter((id) => !pageIds.includes(id))
+      : [...new Set([...current, ...pageIds])]);
   };
 
   const toggleSelectOne = (id: string) => {
@@ -68,7 +80,6 @@ export default function DataWaliPage() {
     );
   };
 
-  const [globalFilter, setGlobalFilter] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingWali, setEditingWali] = useState<WaliItem | null>(null);
 
@@ -95,7 +106,7 @@ export default function DataWaliPage() {
   const handleWaliSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const res: any = await createWaliMutation.mutateAsync({
+    const res = await createWaliMutation.mutateAsync({
       name: pName,
       phone: pPhone,
       email: pEmail || undefined,
@@ -103,14 +114,11 @@ export default function DataWaliPage() {
       avatar_url: pAvatarUrl || undefined
     });
 
-    const generatedPassword = res?.data?.generated_password || res?.generated_password || 'Wli' + Math.random().toString(36).slice(-6) + '!';
-    const finalEmail = res?.data?.email || pEmail || `wali.${Math.random().toString(36).slice(-4)}@rbst.com`;
-
     setCreatedAccountInfo({
-      name: pName,
-      email: finalEmail,
-      pass: generatedPassword,
-      title: 'Akun Supabase Wali Berhasil Dibuat!'
+      name: res.data.name,
+      email: res.data.email,
+      pass: res.data.generated_password,
+      title: 'Akun Supabase Wali Berhasil Dibuat!',
     });
 
     setPName('');
@@ -126,17 +134,17 @@ export default function DataWaliPage() {
     const wali = resetTargetWali;
     setResetTargetWali(null);
 
-    const res: any = await updateWaliMutation.mutateAsync({
+    const res = await updateWaliMutation.mutateAsync({
       id: wali.id,
       reset_password: true
     });
 
-    const newPass = res?.new_password || res?.data?.new_password || 'Wli' + Math.random().toString(36).slice(-6) + '!';
+    if (!res.data.new_password || !res.data.email) return;
     setCreatedAccountInfo({
       name: wali.name,
-      email: wali.email,
-      pass: newPass,
-      title: 'Password Wali Berhasil Di-reset!'
+      email: res.data.email,
+      pass: res.data.new_password,
+      title: 'Password Wali Berhasil Di-reset!',
     });
   };
 
@@ -145,6 +153,10 @@ export default function DataWaliPage() {
     const id = deleteTargetWali.id;
     setDeleteTargetWali(null);
     await deleteWaliMutation.mutateAsync(id);
+    setSelectedIds((current) => current.filter((selected) => selected !== id));
+    if (waliList.length === 1) {
+      setPagination((current) => ({ ...current, pageIndex: Math.max(0, current.pageIndex - 1) }));
+    }
   };
 
   const handleCopyPassword = () => {
@@ -157,8 +169,8 @@ export default function DataWaliPage() {
   const handleEditClick = (wali: WaliItem) => {
     setEditingWali(wali);
     setEditName(wali.name);
-    setEditPhone(wali.phone);
-    setEditEmail(wali.email);
+    setEditPhone(toWhatsAppDigits(wali.phone ?? ''));
+    setEditEmail(wali.email ?? '');
     setEditAddress(wali.address);
     setEditAvatarUrl(wali.avatar_url || '');
   };
@@ -187,8 +199,8 @@ export default function DataWaliPage() {
         id: 'select',
         header: () => (
           <Checkbox
-            aria-label="Pilih semua baris"
-            checked={waliList.length > 0 && selectedIds.length === waliList.length}
+            aria-label="Pilih semua wali di halaman ini"
+            checked={waliList.length > 0 && waliList.every(({ id }) => selectedIds.includes(id))}
             onChange={() => toggleSelectAll(waliList)}
           />
         ),
@@ -275,13 +287,13 @@ export default function DataWaliPage() {
               className="text-slate-500 hover:text-emerald-700 text-[11px] flex items-center gap-1.5 font-mono transition min-w-0"
             >
               <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate" title={info.row.original.email}>{info.row.original.email}</span>
+              <span className="truncate" title={info.row.original.email ?? undefined}>{info.row.original.email}</span>
             </a>
           </div>
         )
       },
       {
-        accessorKey: 'studentCount',
+        accessorKey: 'children_count',
         header: 'Jumlah Anak Bimbingan',
         cell: (info) => (
           <div className="flex items-center gap-1.5">
@@ -297,7 +309,7 @@ export default function DataWaliPage() {
         header: () => <div className="text-right">Aksi</div>,
         cell: (info) => (
           <div className="flex items-center justify-end gap-1">
-            {can('update', 'wali') && (
+            {can('update', 'parents') && (
               <button
                 onClick={() => setResetTargetWali(info.row.original)}
                 className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg cursor-pointer"
@@ -307,7 +319,7 @@ export default function DataWaliPage() {
               </button>
             )}
 
-            {can('update', 'wali') && (
+            {can('update', 'parents') && (
               <button
                 onClick={() => handleEditClick(info.row.original)}
                 className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
@@ -317,7 +329,7 @@ export default function DataWaliPage() {
               </button>
             )}
 
-            {can('delete', 'wali') && (
+            {can('delete', 'parents') && (
               <button
                 onClick={() => setDeleteTargetWali(info.row.original)}
                 disabled={deleteWaliMutation.isPending}
@@ -333,27 +345,23 @@ export default function DataWaliPage() {
     );
     return cols;
   },
-  [deleteWaliMutation, can, isBulkMode, selectedIds, waliList]
-);
+    [deleteWaliMutation, can, isBulkMode, selectedIds, waliList]
+  );
 
   const table = useReactTable({
     data: waliList,
     columns,
-    state: {
-      globalFilter,
-      sorting
+    state: { sorting, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: list?.pagination.total ?? 0,
+    onPaginationChange: setPagination,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
 
   return (
@@ -376,15 +384,10 @@ export default function DataWaliPage() {
 
         <div className="flex flex-col md:flex-row items-center gap-2 ml-auto w-full sm:w-auto">
           <div className="w-full sm:w-64">
-            <Input
-              icon={Search}
-              placeholder="Cari wali, WhatsApp, email..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-            />
+            <SearchInput placeholder="Cari wali, WhatsApp, email…" onSearch={handleSearch} />
           </div>
 
-          {can('create', 'wali') && (
+          {can('create', 'parents') && (
             <div className="flex items-center gap-2 w-full">
               <div className="flex w-full">
                 <Button
@@ -398,11 +401,10 @@ export default function DataWaliPage() {
                       setIsBulkMode(true);
                     }
                   }}
-                  className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${
-                    isBulkMode
+                  className={`w-full shadow-xs text-xs font-bold h-9 px-3 rounded-xl shrink-0 ${isBulkMode
                       ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <CheckSquare className="w-3.5 h-3.5 mr-1" />
                   {isBulkMode ? 'Tutup Mode Massal' : 'Pilih Massal'}
@@ -443,7 +445,7 @@ export default function DataWaliPage() {
             >
               Batal Pilih
             </Button>
-            {can('delete', 'wali') && (
+            {can('delete', 'parents') && (
               <Button
                 variant="danger"
                 size="sm"
@@ -557,7 +559,7 @@ export default function DataWaliPage() {
 
       {/* 4. REUSABLE MODAL: TAMBAH WALI */}
       <Modal
-        isOpen={isFormOpen && can('create', 'wali')}
+        isOpen={isFormOpen && can('create', 'parents')}
         onClose={() => setIsFormOpen(false)}
         title="Tambah Orang Tua / Wali Baru"
         icon={UserPlus}
@@ -577,7 +579,7 @@ export default function DataWaliPage() {
 
               <div>
                 <Label required>No. WhatsApp / HP</Label>
-                <Input required value={pPhone} onChange={(e) => setPPhone(e.target.value)} placeholder="081987654321" />
+                <WhatsAppInput required value={pPhone} onChange={setPPhone} placeholder="081987654321" />
               </div>
 
               <div>
@@ -625,7 +627,7 @@ export default function DataWaliPage() {
 
               <div>
                 <Label required>No. WhatsApp / HP</Label>
-                <Input required value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                <WhatsAppInput required value={editPhone} onChange={setEditPhone} />
               </div>
 
               <div>
@@ -656,6 +658,11 @@ export default function DataWaliPage() {
       {/* TanStack Table dengan Pagination & Skeleton State */}
       {isLoading ? (
         <SkeletonTable rows={4} />
+      ) : listError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {listError.message}
+          <button type="button" onClick={() => void refetch()} className="font-semibold underline">Coba lagi</button>
+        </div>
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
           <div className="overflow-x-auto">
@@ -683,9 +690,8 @@ export default function DataWaliPage() {
                           toggleSelectOne(row.original.id);
                         }
                       }}
-                      className={`hover:bg-emerald-50/20 transition ${
-                        isBulkMode ? 'cursor-pointer' : ''
-                      } ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''}`}
+                      className={`hover:bg-emerald-50/20 transition ${isBulkMode ? 'cursor-pointer' : ''
+                        } ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''}`}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <td key={cell.id} className="px-3.5 py-2.5 align-middle">
@@ -731,6 +737,7 @@ export default function DataWaliPage() {
               disabled={bulkDeleteWaliMutation.isPending}
               onClick={async () => {
                 await bulkDeleteWaliMutation.mutateAsync(selectedIds);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
                 setSelectedIds([]);
                 setIsBulkDeleteModalOpen(false);
               }}

@@ -13,7 +13,7 @@ import {
   useDeleteJadwalMutation,
   ScheduleItem
 } from '@/hooks/queries/useJadwalQueries';
-import { useGuruQuery } from '@/hooks/queries/useGuruQueries';
+import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
@@ -55,20 +55,20 @@ export default function SchedulePage() {
   const { user } = useAuthStore();
   const { can } = useAbility();
   const queryClient = useQueryClient();
-  const canCreateSchedule = can('create', 'jadwal');
-  const canUpdatePrivate = can('update', 'jadwal');
-  const canDeletePrivate = can('delete', 'jadwal');
+  const canCreateSchedule = can('create', 'schedules');
+  const canUpdatePrivate = can('update', 'schedules');
+  const canDeletePrivate = can('delete', 'schedules');
   // TanStack Queries
   const { data: schedules = [], isLoading: isJadwalLoading } = useJadwalQuery();
-  const { data: teachers = [], isLoading: isGuruLoading } = useGuruQuery();
+  const { data: teachers = [], isLoading: isGuruLoading } = useGuruOptionsQuery(can('read', 'schedules'));
   const { data: students = [], isLoading: isSiswaLoading } = useSiswaQuery();
   const { data: groupSchedules, error: groupSchedulesError } = useQuery<GroupSchedule[]>({
     queryKey: ['weekly-group-schedules', user?.id],
-    enabled: Boolean(user?.id) && can('read', 'jadwal'),
+    enabled: Boolean(user?.id) && can('read', 'schedules'),
     queryFn: async () => {
-      const response = await fetch('/api/jadwal?category=group');
+      const response = await fetch('/api/schedules?category=group');
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
       return body.data;
     },
     retry: false
@@ -81,13 +81,7 @@ export default function SchedulePage() {
   // Resolve current logged-in teacher by teacher_id, email, user_id, or name
   const currentTeacher = useMemo(() => {
     if (!user) return null;
-    return teachers.find(
-      (t) =>
-        (user.teacher_id && t.id === user.teacher_id) ||
-        (user.email && t.email?.toLowerCase().trim() === user.email.toLowerCase().trim()) ||
-        (user.id && t.user_id === user.id) ||
-        (user.full_name && t.name?.toLowerCase().trim() === user.full_name.toLowerCase().trim())
-    );
+    return teachers.find((teacher) => teacher.id === user.teacher_id);
   }, [teachers, user]);
 
   const currentTeacherId = user?.teacher_id || currentTeacher?.id;
@@ -138,9 +132,9 @@ export default function SchedulePage() {
     queryKey: ['group-schedule-options', user?.id],
     enabled: isFormOpen && isGroup && canCreateSchedule,
     queryFn: async () => {
-      const response = await fetch('/api/jadwal?category=group&view=options');
+      const response = await fetch('/api/schedules?category=group&view=options');
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
       return body.data;
     },
     staleTime: 0,
@@ -212,7 +206,7 @@ export default function SchedulePage() {
 
   const createGroupMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch('/api/jadwal', {
+      const response = await fetch('/api/schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -223,7 +217,7 @@ export default function SchedulePage() {
         })
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
     },
     onSuccess: () => {
       setIsFormOpen(false);
@@ -235,9 +229,9 @@ export default function SchedulePage() {
   });
   const endGroupMutation = useMutation({
     mutationFn: async (id: string) => {
-      const response = await fetch(`/api/jadwal/${encodeURIComponent(id)}?category=group`, { method: 'DELETE' });
+      const response = await fetch(`/api/schedules/${encodeURIComponent(id)}?category=group`, { method: 'DELETE' });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      if (!response.ok) throw new Error(body.error?.message);
     },
     onSuccess: () => {
       setEndTargetGroup(null);

@@ -1,17 +1,15 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
+  PaginationState,
   SortingState
 } from '@tanstack/react-table';
-import { ShieldCheck, Plus, Search, Check, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, X, Folder, CheckSquare, Square, Save } from 'lucide-react';
+import { ShieldCheck, Plus, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, Folder, CheckSquare, Square, Save } from 'lucide-react';
 import {
   useRolesQuery,
   useCreateRoleMutation,
@@ -26,6 +24,7 @@ import { Badge } from '@/components/atoms/Badge';
 import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 
@@ -40,21 +39,21 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Presensi & Check-In',
     items: [
-      { key: 'presensi:read', label: 'Melihat Lembar Presensi (Read)' },
-      { key: 'presensi:create', label: 'Check-In Presensi (Create)' },
-      { key: 'presensi:update', label: 'Mengedit Status Presensi (Update)' },
-      { key: 'presensi:approve', label: 'Approval & Validasi Evaluasi (Approve)' },
-      { key: 'presensi:delete', label: 'Menghapus Data Presensi (Delete)' },
-      { key: 'presensi:bypass_schedule', label: 'Bypass Jadwal & Bebas Waktu Check-In (Bypass)' }
+      { key: 'attendance:read', label: 'Melihat Lembar Presensi (Read)' },
+      { key: 'attendance:create', label: 'Check-In Presensi (Create)' },
+      { key: 'attendance:update', label: 'Mengedit Status Presensi (Update)' },
+      { key: 'attendance:approve', label: 'Approval & Validasi Evaluasi (Approve)' },
+      { key: 'attendance:delete', label: 'Menghapus Data Presensi (Delete)' },
+      { key: 'attendance:bypass_schedule', label: 'Bypass Jadwal & Bebas Waktu Check-In (Bypass)' }
     ]
   },
   {
     name: 'Jadwal Ngajar & Sesi',
     items: [
-      { key: 'jadwal:read', label: 'Melihat Jadwal Ngajar (Read)' },
-      { key: 'jadwal:create', label: 'Menambah Sesi Jadwal Baru (Create)' },
-      { key: 'jadwal:update', label: 'Mengedit Jam & Pengajar (Update)' },
-      { key: 'jadwal:delete', label: 'Menghapus Sesi Jadwal (Delete)' }
+      { key: 'schedules:read', label: 'Melihat Jadwal Ngajar (Read)' },
+      { key: 'schedules:create', label: 'Menambah Sesi Jadwal Baru (Create)' },
+      { key: 'schedules:update', label: 'Mengedit Jam & Pengajar (Update)' },
+      { key: 'schedules:delete', label: 'Menghapus Sesi Jadwal (Delete)' }
     ]
   },
   {
@@ -64,28 +63,30 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Data Guru / Pengajar',
     items: [
-      { key: 'guru:read', label: 'Melihat Data Guru (Read)' },
-      { key: 'guru:create', label: 'Menambah Guru Baru (Create)' },
-      { key: 'guru:update', label: 'Mengedit Data Guru (Update)' },
-      { key: 'guru:delete', label: 'Menghapus Data Guru (Delete)' }
+      { key: 'teachers:list', label: 'Melihat daftar guru' },
+      { key: 'teachers:read', label: 'Melihat detail guru' },
+      { key: 'teachers:read_own', label: 'Melihat profil guru sendiri' },
+      { key: 'teachers:create', label: 'Menambah Guru Baru (Create)' },
+      { key: 'teachers:update', label: 'Mengedit Data Guru (Update)' },
+      { key: 'teachers:delete', label: 'Menghapus Data Guru (Delete)' }
     ]
   },
   {
     name: 'Data Siswa Bimbingan',
     items: [
-      { key: 'siswa:read', label: 'Melihat Data Siswa (Read)' },
-      { key: 'siswa:create', label: 'Menambah Siswa Baru (Create)' },
-      { key: 'siswa:update', label: 'Mengedit & Catatan Progress (Update)' },
-      { key: 'siswa:delete', label: 'Menghapus Data Siswa (Delete)' }
+      { key: 'students:read', label: 'Melihat Data Siswa (Read)' },
+      { key: 'students:create', label: 'Menambah Siswa Baru (Create)' },
+      { key: 'students:update', label: 'Mengedit & Catatan Progress (Update)' },
+      { key: 'students:delete', label: 'Menghapus Data Siswa (Delete)' }
     ]
   },
   {
     name: 'Data Wali Siswa',
     items: [
-      { key: 'wali:read', label: 'Melihat Data Wali (Read)' },
-      { key: 'wali:create', label: 'Menambah Wali Baru (Create)' },
-      { key: 'wali:update', label: 'Mengedit Data Wali (Update)' },
-      { key: 'wali:delete', label: 'Menghapus Data Wali (Delete)' }
+      { key: 'parents:read', label: 'Melihat Data Wali (Read)' },
+      { key: 'parents:create', label: 'Menambah Wali Baru (Create)' },
+      { key: 'parents:update', label: 'Mengedit Data Wali (Update)' },
+      { key: 'parents:delete', label: 'Menghapus Data Wali (Delete)' }
     ]
   },
   {
@@ -100,8 +101,8 @@ export const PERMISSION_GROUPS = [
   {
     name: 'Penggajian & Keuangan',
     items: [
-      { key: 'penggajian:read', label: 'Melihat Rekap Payroll (Read)' },
-      { key: 'penggajian:export', label: 'Export Laporan PDF (Export)' }
+      { key: 'payroll:read', label: 'Melihat Rekap Payroll (Read)' },
+      { key: 'payroll:export', label: 'Export Laporan PDF (Export)' }
     ]
   },
   {
@@ -114,20 +115,33 @@ export const PERMISSION_GROUPS = [
 
 export default function ManajemenPeranPage() {
   // TanStack Query Hooks
-  const { data: roles = [], isLoading } = useRolesQuery();
   const createRoleMutation = useCreateRoleMutation();
   const updatePermissionsMutation = useUpdateRolePermissionsMutation();
   const deleteRoleMutation = useDeleteRoleMutation();
 
   const [globalFilter, setGlobalFilter] = useState('');
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+  const activeSort = sorting[0];
+  const { data: roleList, isLoading, error: rolesError, refetch: refetchRoles } = useRolesQuery({
+    page: pagination.pageIndex + 1,
+    pageSize: pagination.pageSize,
+    search: globalFilter,
+    sortOrder: activeSort ? (activeSort.desc ? 'desc' : 'asc') : undefined,
+  });
+
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, []);
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
 
   // Form State for creating new role
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
-  const [newRolePerms, setNewRolePerms] = useState<string[]>(['guru:read', 'siswa:read']);
+  const [newRolePerms, setNewRolePerms] = useState<string[]>(['students:read']);
 
   // Form State for editing role details
   const [editRoleName, setEditRoleName] = useState('');
@@ -151,7 +165,7 @@ export default function ManajemenPeranPage() {
 
     setNewRoleName('');
     setNewRoleDesc('');
-    setNewRolePerms(['guru:read', 'siswa:read']);
+    setNewRolePerms(['students:read']);
     setIsFormOpen(false);
   };
 
@@ -286,7 +300,13 @@ export default function ManajemenPeranPage() {
 
             {info.row.original.id !== '11111111-1111-1111-1111-000000000001' && (
               <button
-                onClick={() => deleteRoleMutation.mutate(info.row.original.id)}
+                onClick={() => deleteRoleMutation.mutate(info.row.original.id, {
+                  onSuccess: () => {
+                    if (roleList?.roles.length === 1) {
+                      setPagination((current) => ({ ...current, pageIndex: Math.max(0, current.pageIndex - 1) }));
+                    }
+                  },
+                })}
                 disabled={deleteRoleMutation.isPending}
                 className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
                 title="Hapus Role"
@@ -298,27 +318,23 @@ export default function ManajemenPeranPage() {
         )
       }
     ],
-    [deleteRoleMutation]
+    [deleteRoleMutation, roleList?.roles.length]
   );
 
   const table = useReactTable({
-    data: roles,
+    data: roleList?.roles ?? [],
     columns,
-    state: {
-      globalFilter,
-      sorting
+    state: { sorting, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: roleList?.pagination.total ?? 0,
+    onPaginationChange: setPagination,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
 
   return (
@@ -341,12 +357,7 @@ export default function ManajemenPeranPage() {
 
         <div className="flex items-center gap-2 ml-auto w-full sm:w-auto">
           <div className="w-full sm:w-64">
-            <Input
-              icon={Search}
-              placeholder="Cari peran, deskripsi..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-            />
+            <SearchInput placeholder="Cari peran, deskripsi..." onSearch={handleSearch} />
           </div>
 
           <Button variant="primary" size="sm" onClick={() => setIsFormOpen(!isFormOpen)} className="shadow-xs text-xs font-bold h-9 px-4 rounded-xl shrink-0">
@@ -358,6 +369,13 @@ export default function ManajemenPeranPage() {
       {/* TanStack Table dengan Skeleton State */}
       {isLoading ? (
         <SkeletonTable rows={5} />
+      ) : rolesError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {rolesError.message}
+          <button type="button" onClick={() => void refetchRoles()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
       ) : (
         <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
           <div className="overflow-x-auto">
@@ -471,12 +489,11 @@ export default function ManajemenPeranPage() {
                           return (
                             <Label
                               key={item.key}
-                            contentClassName="flex min-w-0 items-center gap-2"
-                              className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
-                                isChecked
+                              contentClassName="flex min-w-0 items-center gap-2"
+                              className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${isChecked
                                   ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                              }`}
+                                }`}
                             >
                               <Checkbox
                                 checked={isChecked}
@@ -579,11 +596,10 @@ export default function ManajemenPeranPage() {
                           <Label
                             key={item.key}
                             contentClassName="flex min-w-0 items-center gap-2"
-                            className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${
-                              isChecked
+                            className={`mb-0 p-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition ${isChecked
                                 ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
                                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
+                              }`}
                           >
                             <Checkbox
                               checked={isChecked}

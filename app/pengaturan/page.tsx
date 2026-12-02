@@ -7,7 +7,7 @@ import {
   ShieldCheck, ChevronRight, ArrowLeft, Trash2, Globe, Key
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useAuth } from '@/hooks/useAuth';
+import { useLogoutMutation } from '@/hooks/queries/useAuthQueries';
 import { toast } from '@/stores/useToastStore';
 import { Card } from '@/components/atoms/Card';
 import { Button } from '@/components/atoms/Button';
@@ -20,7 +20,7 @@ import { ImageUpload } from '@/components/molecules/ImageUpload';
 export default function PengaturanPage() {
   const router = useRouter();
   const { user, activeRole, setAuthUser } = useAuthStore();
-  const { signOut } = useAuth();
+  const { mutateAsync: signOut } = useLogoutMutation();
 
   // Active form view mode: 'none' | 'profile' | 'password'
   const [activeForm, setActiveForm] = useState<'none' | 'profile' | 'password'>('none');
@@ -29,13 +29,21 @@ export default function PengaturanPage() {
 
   // Profile Form States
   const [fullName, setFullName] = useState(user?.full_name || 'Pengguna');
-  const [email, setEmail] = useState(user?.email || 'user@rbst.com');
-  const [phone, setPhone] = useState('081122334455');
+  const [email, setEmail] = useState(user?.email || 'user@sahabattumbuh.com');
+  const [phone, setPhone] = useState(user?.phone ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
 
   // Password Form States
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+
+  const openProfile = () => {
+    setFullName(user?.full_name ?? '');
+    setEmail(user?.email ?? '');
+    setPhone(user?.phone ?? '');
+    setAvatarUrl(user?.avatar_url ?? '');
+    setActiveForm('profile');
+  };
 
   // Submit Handler for Profile Data (Nama, Email, Phone, Avatar)
   const handleProfileSubmit = async (e: React.FormEvent) => {
@@ -49,7 +57,6 @@ export default function PengaturanPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          current_email: user?.email,
           full_name: fullName,
           email,
           phone,
@@ -60,19 +67,16 @@ export default function PengaturanPage() {
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal memperbarui profil');
+        throw new Error(json.error?.message || 'Gagal memperbarui profil');
       }
 
-      if (user) {
-        setAuthUser({
-          ...user,
-          full_name: fullName,
-          email,
-          avatar_url: avatarUrl
-        });
+      setAuthUser(json.data.user);
+      setEmail(json.data.user.email);
+      if (json.data.emailConfirmationPending) {
+        toast.info('Profil diperbarui. Periksa email untuk mengonfirmasi perubahan alamat.');
+      } else {
+        toast.success('Data profil berhasil diperbarui!');
       }
-
-      toast.success(json.message || 'Data profil berhasil diperbarui!');
       setActiveForm('none');
     } catch (err: any) {
       toast.error(err.message || 'Gagal memperbarui profil!');
@@ -103,7 +107,6 @@ export default function PengaturanPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          current_email: user?.email,
           new_password: password
         })
       });
@@ -111,10 +114,10 @@ export default function PengaturanPage() {
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Gagal memperbarui kata sandi');
+        throw new Error(json.error?.message || 'Gagal memperbarui kata sandi');
       }
 
-      toast.success(json.message || 'Kata sandi berhasil diperbarui!');
+      toast.success('Kata sandi berhasil diperbarui!');
       setPassword('');
       setConfirmPassword('');
       setActiveForm('none');
@@ -153,7 +156,7 @@ export default function PengaturanPage() {
                 className="w-24 h-24 ring-4 ring-emerald-500/30 shadow-md mx-auto"
               />
               <button
-                onClick={() => setActiveForm('profile')}
+                onClick={openProfile}
                 className="absolute bottom-0 right-0 p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full shadow-md border-2 border-white transition cursor-pointer"
                 title="Ubah Foto Profil"
               >
@@ -175,7 +178,7 @@ export default function PengaturanPage() {
               <Button
                 variant="primary"
                 size="md"
-                onClick={() => setActiveForm('profile')}
+                onClick={openProfile}
                 className="w-full sm:w-auto px-8 py-2.5 rounded-2xl shadow-md text-xs font-bold justify-center"
               >
                 <Edit3 className="w-4 h-4 mr-2 text-amber-300" /> Edit Profile
@@ -187,7 +190,7 @@ export default function PengaturanPage() {
           <Card className="p-2 bg-white border border-slate-200 shadow-2xs rounded-3xl divide-y divide-slate-100">
             {/* Menu Item 1: Ubah Data Profil */}
             <button
-              onClick={() => setActiveForm('profile')}
+              onClick={openProfile}
               className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 transition rounded-2xl cursor-pointer group"
             >
               <div className="flex items-center gap-3.5">
@@ -373,8 +376,8 @@ export default function PengaturanPage() {
                   {isUploadingPhoto
                     ? 'Unggah Foto...'
                     : isSubmitting
-                    ? 'Menyimpan...'
-                    : 'Simpan Profil'}
+                      ? 'Menyimpan...'
+                      : 'Simpan Profil'}
                 </span>
               </Button>
             </div>

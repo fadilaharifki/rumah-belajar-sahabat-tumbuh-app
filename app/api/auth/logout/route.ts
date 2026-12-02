@@ -1,7 +1,12 @@
-import { NextResponse } from 'next/server';
+import { apiSuccess } from '@/lib/api-response';
 import { clearSessionCookies } from '@/lib/serverAuth';
+import { authException } from '../shared';
 
 export async function POST() {
-  await clearSessionCookies();
-  return NextResponse.json({ success: true, message: 'Berhasil keluar' });
+  try {
+    await clearSessionCookies();
+    return apiSuccess(null);
+  } catch (error) {
+    return authException(error);
+  }
 }

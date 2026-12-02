@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Settings, LogOut, ChevronDown, UserCheck } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useAuth } from '@/hooks/useAuth';
+import { useLogoutMutation } from '@/hooks/queries/useAuthQueries';
 import { Avatar } from '../atoms/Avatar';
 import { Badge } from '../atoms/Badge';
 
@@ -13,7 +13,7 @@ export const UserProfileDropdown: React.FC = () => {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { user, activeRole } = useAuthStore();
-  const { signOut } = useAuth();
+  const { mutateAsync: signOut } = useLogoutMutation();
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {

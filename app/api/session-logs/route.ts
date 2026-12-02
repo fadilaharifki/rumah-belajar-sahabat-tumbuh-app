@@ -1,277 +1,170 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabaseClient';
-import { checkServerPermission, getSessionClient } from '@/lib/serverAuth';
+import { sql } from 'drizzle-orm';
+import { apiError, apiPaginated, apiSuccess, readPagination } from '@/lib/api-response';
+import { isId } from '../attendance/group';
+import { attendanceScope, can, isDate, readBody, runAttendance } from '../attendance/shared';
 
-const isSupabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('placeholder')
-);
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const paginated = params.has('page') || params.has('pageSize');
+  const pagination = paginated ? readPagination(params) : null;
+  if (paginated && !pagination) return apiError('VALIDATION_ERROR', 'Invalid page or page size.');
 
-// Helper to get Indonesian day name and current time in Asia/Jakarta (WIB)
-function getJakartaDateTime() {
-  const now = new Date();
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23'
-  });
-  const parts = dtf.formatToParts(now);
-  const m: Record<string, string> = {};
-  for (const p of parts) {
-    m[p.type] = p.value;
-  }
-  const dateStr = `${m.year}-${m.month}-${m.day}`;
-  const timeStr = `${m.hour}:${m.minute}`;
-
-  // Get day of week in Indonesia
-  const dateObj = new Date(`${dateStr}T12:00:00Z`);
-  const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const dayName = dayNames[dateObj.getUTCDay()];
-
-  return { dateStr, timeStr, dayName };
+  return runAttendance(['read'], async (tx, actor) => {
+    const from = sql`
+      from public.learning_sessions l
+      left join public.teachers t on t.id = l.teacher_id
+      left join public.students st on st.id = l.student_id
+    `;
+    const where = sql`where l.kind = 'journal' and ${attendanceScope(actor)}`;
+    const rows = await tx.execute(sql`
+      select l.*,
+        case when t.id is not null then jsonb_build_object('id', t.id, 'name', t.name, 'supervisor_id', t.supervisor_id) end as teachers,
+        case when st.id is not null then jsonb_build_object('id', st.id, 'name', st.name, 'grade', st.grade) end as students,
+        to_jsonb(a) as attendance_records
+      ${from}
+      left join public.attendance_records a on a.id = l.attendance_id
+      ${where}
+      order by l.session_date desc, l.id desc
+      ${pagination ? sql`limit ${pagination.pageSize} offset ${pagination.offset}` : sql.empty()}
+    `);
+    if (!pagination) return apiSuccess(Array.from(rows));
+    const [count] = await tx.execute<{ total: number }>(sql`select count(*)::int as total ${from} ${where}`);
+    return apiPaginated(Array.from(rows), { ...pagination, total: count.total });
+  }, { snapshot: true });
 }
 
-// GET /api/session-logs - List session logs
-export async function GET() {
-  if (!isSupabaseConfigured) {
-    return NextResponse.json({ data: [] });
-  }
+type Attendance = {
+  id: string;
+  status: string;
+  approval_notes: string | null;
+  group_meeting_id: string | null;
+  schedule_id: string | null;
+};
 
-  try {
-    const { data, error } = await supabase
-      .from('learning_sessions')
-      .select('*, teachers!fk_session_logs_teacher(id, name, supervisor_id), students!fk_session_logs_student(id, name, grade), attendance_records!fk_session_logs_attendance(*)')
-      .eq('kind', 'journal')
-      .order('session_date', { ascending: false });
-
-    if (error) throw error;
-    return NextResponse.json({ data });
-  } catch (err: any) {
-    return NextResponse.json({ data: [], error: err.message }, { status: 500 });
-  }
-}
-
-// POST /api/session-logs - Create or update a paired session log (Smart Upsert + Auto-Pairing with Strict Schedule & 23:59 Cutoff Validation)
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const { 
-      attendance_id, 
-      teacher_id, 
-      student_id, 
-      session_number, 
-      activities, 
-      results_recommendations, 
-      session_date
-    } = body;
+  const body = await readBody(request);
+  if (!body) return apiError('VALIDATION_ERROR', 'Invalid journal body.');
 
-    if (!teacher_id || !student_id || !activities || !results_recommendations) {
-      return NextResponse.json(
-        { success: false, error: 'Guru, Siswa, Ringkasan Materi, dan Catatan Anak wajib diisi!' },
-        { status: 400 }
-      );
-    }
-
-    const { dateStr: todayWIB, timeStr: nowTimeWIB, dayName: currentDayName } = getJakartaDateTime();
-    const sDate = session_date || todayWIB;
-    let targetAttId = attendance_id;
-
-    if (isSupabaseConfigured) {
-      const sessionClient = await getSessionClient();
-      const { data: auth } = await sessionClient?.auth.getUser() ?? {};
-      if (!sessionClient || !auth?.user) {
-        return NextResponse.json({ success: false, error: 'Silakan masuk kembali untuk mengisi jurnal.' }, { status: 401 });
-      }
-
-      const { data: profile, error: profileError } = await sessionClient.from('users')
-        .select('role_id, category, status')
-        .eq('auth_user_id', auth.user.id)
-        .maybeSingle();
-      if (profileError) throw profileError;
-      if (!profile || profile.status !== 'Aktif') {
-        return NextResponse.json({ success: false, error: 'Akun aktif diperlukan untuk mengisi jurnal.' }, { status: 403 });
-      }
-
-      if (sDate > todayWIB) {
-        return NextResponse.json({
-          success: false,
-          error: `Sesi belajar belum berlangsung! Anda tidak dapat mengisi evaluasi untuk tanggal di masa depan (${sDate}).`
-        }, { status: 400 });
-      }
-
-      let attendanceQuery = sessionClient.from('attendance_records')
-        .select('id, status, approval_notes, group_meeting_id')
-        .eq('teacher_id', teacher_id)
-        .eq('student_id', student_id)
-        .eq('date', sDate);
-
-      attendanceQuery = targetAttId ? attendanceQuery.eq('id', targetAttId) : attendanceQuery.limit(2);
-      const { data: matches, error: attendanceError } = await attendanceQuery;
-      if (attendanceError) throw attendanceError;
-      if (matches.length > 1) {
-        return NextResponse.json({ success: false, error: 'Ada beberapa pertemuan pada tanggal ini. Buka halaman Presensi dan pilih sesi untuk mengisi jurnal.' }, { status: 409 });
-      }
-      const [currentAtt] = matches;
-      if (targetAttId && !currentAtt) {
-        return NextResponse.json({ success: false, error: 'Presensi ini tidak sesuai dengan guru, siswa, dan tanggal jurnal.' }, { status: 400 });
-      }
-
-      targetAttId = currentAtt?.id;
-      const isRevisionSession = currentAtt?.status === 'NeedRevision' ||
-        (currentAtt?.status === 'Invalid' && Boolean(currentAtt.approval_notes));
-      const canBypassSchedule = profile.category === 'Pemilik' || Boolean(
-        profile.role_id && await checkServerPermission(profile.role_id, 'presensi:bypass_schedule', sessionClient)
-      );
-
-      if (!canBypassSchedule && !isRevisionSession) {
-        // B. Cek batas jam 12 malam (lewat hari sDate < todayWIB)
-        if (sDate < todayWIB) {
-          return NextResponse.json(
-            { 
-              success: false, 
-              error: `Batas waktu pengisian evaluasi untuk sesi tanggal ${sDate} telah berakhir (maksimal pukul 23:59 WIB pada hari jadwal belajar). Form terkunci.` 
-            },
-            { status: 400 }
-          );
-        }
-
-        // Group attendance is linked to a meeting that has already started.
-        if (!currentAtt?.group_meeting_id) {
-          // C. Cek apakah hari ini siswa memang ada jadwal belajar aktif
-          const { data: activeSchedules, error: scheduleError } = await sessionClient
-            .from('schedules')
-            .select('id, day_of_week, start_time, end_time, status')
-            .eq('category', 'private')
-            .eq('student_id', student_id)
-            .eq('status', 'Aktif');
-          if (scheduleError) throw scheduleError;
-
-          const todaySchedule = (activeSchedules || []).find(
-            (sc: any) => sc.day_of_week === currentDayName
-          );
-
-          if (!todaySchedule && (activeSchedules || []).length > 0) {
-            const availableDays = activeSchedules?.map((sc: any) => sc.day_of_week).join(', ');
-            return NextResponse.json(
-              {
-                success: false,
-                error: `Siswa ini tidak memiliki jadwal belajar pada hari ini (${currentDayName}). Jadwal siswa: ${availableDays}. Laporan evaluasi hanya bisa disubmit pada hari jadwal siswa.`
-              },
-              { status: 400 }
-            );
-          }
-
-          // D. Cek jam masuk (jangan submit sebelum jam sesi dimulai)
-          if (todaySchedule?.start_time && nowTimeWIB < todaySchedule.start_time.substring(0, 5)) {
-            return NextResponse.json(
-              {
-                success: false,
-                error: `Sesi belajar belum dimulai (Jadwal hari ${currentDayName}: ${todaySchedule.start_time.substring(0, 5)} - ${todaySchedule.end_time?.substring(0, 5) || ''} WIB). Laporan evaluasi baru bisa disubmit saat jam belajar dimulai.`
-              },
-              { status: 400 }
-            );
-          }
-        }
-      }
-
-      // 2. Ambil data atasan/supervisor guru yang bersangkutan
-      const { data: teacherData } = await sessionClient
-        .from('teachers')
-        .select('supervisor_id')
-        .eq('id', teacher_id)
-        .maybeSingle();
-
-      const approverId = teacherData?.supervisor_id || null;
-
-      // 4. Cek apakah session log sudah ada sebelumnya (untuk di-update)
-      let existingLog: any = null;
-
-      if (targetAttId) {
-        const { data: logByAtt } = await sessionClient
-          .from('learning_sessions')
-          .select('id')
-          .eq('kind', 'journal')
-          .eq('attendance_id', targetAttId)
-          .maybeSingle();
-        existingLog = logByAtt;
-      }
-
-      if (!existingLog && !currentAtt?.group_meeting_id) {
-        const { data: logByTeacherStudentDate } = await sessionClient
-          .from('learning_sessions')
-          .select('id')
-          .eq('kind', 'journal')
-          .eq('teacher_id', teacher_id)
-          .eq('student_id', student_id)
-          .eq('session_date', sDate)
-          .is('attendance_id', null)
-          .maybeSingle();
-        existingLog = logByTeacherStudentDate;
-      }
-
-      const payload = {
-        kind: 'journal',
-        attendance_id: targetAttId || null,
-        teacher_id,
-        student_id,
-        session_number: session_number ? Number(session_number) : 1,
-        activities,
-        results_recommendations,
-        session_date: sDate,
-        approval_status: 'PendingApproval',
-        approver_id: approverId,
-        verified: false
-      };
-
-      let logData: any = null;
-
-      if (existingLog) {
-        const { data: updated, error: updateErr } = await sessionClient
-          .from('learning_sessions')
-          .update(payload)
-          .eq('kind', 'journal')
-          .eq('id', existingLog.id)
-          .select()
-          .single();
-
-        if (updateErr) throw updateErr;
-        logData = updated;
-      } else {
-        const { data: inserted, error: insertErr } = await sessionClient
-          .from('learning_sessions')
-          .insert([payload])
-          .select()
-          .single();
-
-        if (insertErr) throw insertErr;
-        logData = inserted;
-      }
-
-      // 5. Update status attendance_records ke 'PendingApproval'
-      if (targetAttId) {
-        await sessionClient
-          .from('attendance_records')
-          .update({ 
-            status: 'PendingApproval',
-            approved_by: approverId
-          })
-          .eq('id', targetAttId);
-      }
-
-      return NextResponse.json({
-        success: true,
-        data: logData,
-        message: 'Laporan evaluasi belajar siswa berhasil disimpan! Status sesi kini Menunggu Approval dari Atasan.'
-      });
-    }
-
-    return NextResponse.json({ success: true, message: 'Laporan disubmit (mock mode)' });
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  const {
+    attendance_id: attendanceId, teacher_id: teacherId, student_id: studentId,
+    session_number: sessionNumber = 1, activities, results_recommendations: recommendations,
+  } = body;
+  const now = new Date();
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const sessionDate = body.session_date ?? today;
+  if (!isId(teacherId) || !isId(studentId) || (attendanceId != null && !isId(attendanceId)) ||
+      !isDate(sessionDate) || typeof sessionNumber !== 'number' || !Number.isInteger(sessionNumber) ||
+      sessionNumber < 1 || sessionNumber > 2147483647 || typeof activities !== 'string' || !activities.trim() ||
+      typeof recommendations !== 'string' || !recommendations.trim()) {
+    return apiError('VALIDATION_ERROR', 'Provide a valid teacher, student, session date, session number, activities, and recommendations.');
   }
+  if (sessionDate > today) return apiError('VALIDATION_ERROR', 'A journal cannot be submitted for a future session.');
+
+  return runAttendance(['create', 'update'], async (tx, actor) => {
+    const [teacher] = await tx.execute<{ supervisor_id: string | null }>(sql`
+      select t.supervisor_id from public.teachers t
+      join public.students st on st.id = ${studentId}
+      where t.id = ${teacherId} and ${attendanceScope(actor)}
+    `);
+    if (!teacher || (!actor.owner && actor.category === 'Wali')) {
+      return apiError('FORBIDDEN', 'You do not have access to submit a journal for this teacher and student.');
+    }
+
+    // Share the check-in lock so concurrent submissions can reliably find and reuse the attendance.
+    const key = [teacherId.toLowerCase(), studentId.toLowerCase(), sessionDate].join(':');
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+    const matchesAttendance = sql`
+      where teacher_id = ${teacherId} and student_id = ${studentId} and date = ${sessionDate}
+      ${attendanceId ? sql`and id = ${attendanceId}` : sql.empty()}
+    `;
+    const matches = await tx.execute<Attendance>(sql`
+      select id, status, approval_notes, group_meeting_id, schedule_id
+      from public.attendance_records ${matchesAttendance} limit 2
+    `);
+    if (matches.length > 1) {
+      return apiError('CONFLICT', 'Multiple sessions match this date. Select an attendance record for the journal.');
+    }
+    let [attendance] = matches;
+    const meetingId = attendance?.group_meeting_id;
+    if (meetingId) {
+      // Group review and deletion lock the meeting before its attendance and journals.
+      await tx.execute(sql`select id from public.learning_sessions where id = ${meetingId} and kind = 'group_meeting' for update`);
+    }
+    if (attendance) {
+      [attendance] = await tx.execute<Attendance>(sql`
+        select id, status, approval_notes, group_meeting_id, schedule_id
+        from public.attendance_records ${matchesAttendance} and id = ${attendance.id} for update
+      `);
+      if (!attendance) return apiError('CONFLICT', 'The attendance record changed. Reload the session and try again.');
+    } else if (attendanceId) {
+      return apiError('VALIDATION_ERROR', 'Attendance does not match the teacher, student, and session date.');
+    }
+
+    const revision = attendance?.status === 'NeedRevision' ||
+      (attendance?.status === 'Invalid' && Boolean(attendance.approval_notes));
+    if (!can(actor, 'bypass_schedule') && !revision) {
+      if (sessionDate < today) {
+        return apiError('VALIDATION_ERROR', 'The submission window closed at the end of the session date in Jakarta.');
+      }
+      if (!meetingId) {
+        const weekday = new Date(`${sessionDate}T12:00:00Z`).toLocaleDateString('id-ID', { weekday: 'long', timeZone: 'UTC' });
+        const time = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+        const schedules = await tx.execute<{ day_of_week: string; start_time: string }>(sql`
+          select day_of_week, left(start_time::text, 5) as start_time
+          from public.schedules
+          where category = 'private' and teacher_id = ${teacherId} and student_id = ${studentId}
+            and status = 'Aktif'
+            ${attendance?.schedule_id ? sql`and id = ${attendance.schedule_id}` : sql.empty()}
+          order by start_time, id
+        `);
+        const schedule = schedules.find((entry) => entry.day_of_week === weekday);
+        if (!schedule && schedules.length > 0) return apiError('VALIDATION_ERROR', 'There is no scheduled session on this date.');
+        if (schedule && time < schedule.start_time) {
+          return apiError('VALIDATION_ERROR', `The scheduled session starts at ${schedule.start_time} Jakarta time.`);
+        }
+      }
+    }
+
+    const linkedJournal = attendance ? sql`attendance_id = ${attendance.id}` : sql`false`;
+    const standaloneJournal = meetingId ? sql`false` : sql`
+      attendance_id is null and teacher_id = ${teacherId} and student_id = ${studentId} and session_date = ${sessionDate}
+    `;
+    const [existing] = await tx.execute<{ id: string; approval_status: string }>(sql`
+      select id, approval_status from public.learning_sessions
+      where kind = 'journal' and (${linkedJournal} or (${standaloneJournal}))
+      order by (attendance_id is not null) desc, updated_at desc nulls last, id
+      limit 1 for update
+    `);
+
+    if (existing?.approval_status === 'Valid' || attendance?.status === 'Valid' || attendance?.status === 'ManualVerified') {
+      return apiError('CONFLICT', 'An approved session cannot be resubmitted.');
+    }
+    if (!existing && !can(actor, 'create')) return apiError('FORBIDDEN', 'You do not have permission to create a journal.');
+
+    const [journal] = await tx.execute(existing ? sql`
+      update public.learning_sessions set attendance_id = ${attendance?.id ?? null}, session_number = ${sessionNumber},
+        activities = ${activities}, results_recommendations = ${recommendations}, approval_status = 'PendingApproval',
+        approver_id = ${teacher.supervisor_id}, verified = false, approved_at = null
+      where kind = 'journal' and id = ${existing.id}
+      returning *
+    ` : sql`
+      insert into public.learning_sessions (
+        kind, attendance_id, teacher_id, student_id, session_date, session_number,
+        activities, results_recommendations, approval_status, approver_id, verified
+      ) values (
+        'journal', ${attendance?.id ?? null}, ${teacherId}, ${studentId}, ${sessionDate}, ${sessionNumber},
+        ${activities}, ${recommendations}, 'PendingApproval', ${teacher.supervisor_id}, false
+      )
+      returning *
+    `);
+
+    if (attendance) {
+      await tx.execute(sql`
+        update public.attendance_records set status = 'PendingApproval', approved_by = ${teacher.supervisor_id},
+          approved_at = null
+        where id = ${attendance.id}
+      `);
+    }
+    return apiSuccess(journal, { status: existing ? 200 : 201 });
+  });
 }

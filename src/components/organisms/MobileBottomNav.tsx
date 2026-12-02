@@ -16,11 +16,13 @@ import {
   ShieldCheck,
   ClipboardCheck
 } from 'lucide-react';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 
 export const MobileBottomNav: React.FC = () => {
   const pathname = usePathname();
   const { can } = useAbility();
+  const { user } = useAuthStore();
 
   if (pathname === '/login') return null;
 
@@ -31,13 +33,13 @@ export const MobileBottomNav: React.FC = () => {
 
   // Candidate items filtered strictly by user permissions
   const candidateItems = [
-    { key: 'approval', label: 'Approval', href: '/approval', icon: ClipboardCheck, isAllowed: can('approve', 'presensi') },
-    { key: 'jadwal', label: 'Jadwal', href: '/jadwal', icon: CalendarDays, isAllowed: can('read', 'jadwal') },
-    { key: 'guru', label: 'Guru', href: '/data-guru', icon: UserCheck, isAllowed: can('read', 'guru') },
-    { key: 'siswa', label: 'Siswa', href: '/data-siswa', icon: GraduationCap, isAllowed: can('read', 'siswa') },
-    { key: 'wali', label: 'Wali', href: '/data-wali', icon: HeartHandshake, isAllowed: can('read', 'wali') },
+    { key: 'approval', label: 'Approval', href: '/approval', icon: ClipboardCheck, isAllowed: can('approve', 'attendance') },
+    { key: 'jadwal', label: 'Jadwal', href: '/jadwal', icon: CalendarDays, isAllowed: can('read', 'schedules') },
+    { key: 'guru', label: 'Guru', href: '/data-guru', icon: UserCheck, isAllowed: can('list', 'teachers') || Boolean(user?.teacher_id && can('read_own', 'teachers')) },
+    { key: 'siswa', label: 'Siswa', href: '/data-siswa', icon: GraduationCap, isAllowed: can('read', 'students') },
+    { key: 'wali', label: 'Wali', href: '/data-wali', icon: HeartHandshake, isAllowed: can('read', 'parents') },
     { key: 'staff', label: 'Staff', href: '/data-staff', icon: Users, isAllowed: can('read', 'staff') },
-    { key: 'penggajian', label: 'Payroll', href: '/penggajian', icon: Calculator, isAllowed: can('read', 'penggajian') },
+    { key: 'penggajian', label: 'Payroll', href: '/penggajian', icon: Calculator, isAllowed: can('read', 'payroll') },
     { key: 'roles', label: 'Peran', href: '/manajemen-peran', icon: ShieldCheck, isAllowed: can('manage', 'roles') },
   ].filter((item) => item.isAllowed);
 

@@ -1,3 +1,4 @@
+import { accountStatusToUi } from '@/lib/account-api-values';
 import { supabase } from '@/lib/supabaseClient';
 import { Teacher, Student } from '@/hooks/useMasterData';
 
@@ -52,7 +53,7 @@ export const apiService = {
       const res = await fetch('/api/staff');
       if (!res.ok) return [];
       const json = await res.json();
-      return json.data || [];
+      return ((json.data ?? []) as StaffItem[]).map((member) => ({ ...member, status: accountStatusToUi(member.status) }));
     } catch {
       return [];
     }

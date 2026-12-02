@@ -186,7 +186,7 @@ export default function DetailGuruPage() {
     return (
       <div className="space-y-6">
         <button
-          onClick={() => router.push('/data-guru')}
+          onClick={() => router.push(can('list', 'teachers') ? '/data-guru' : '/')}
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-emerald-700 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Guru
@@ -195,7 +195,7 @@ export default function DetailGuruPage() {
         <Card className="p-8 text-center space-y-3 bg-white border border-slate-200">
           <p className="text-slate-500 text-sm">Data guru tidak ditemukan atau telah dihapus.</p>
           <button
-            onClick={() => router.push('/data-guru')}
+            onClick={() => router.push(can('list', 'teachers') ? '/data-guru' : '/')}
             className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
           >
             Lihat Semua Guru
@@ -211,7 +211,7 @@ export default function DetailGuruPage() {
     <div className="space-y-6">
       {/* Back Button */}
       <button
-        onClick={() => router.push('/data-guru')}
+        onClick={() => router.push(can('list', 'teachers') ? '/data-guru' : '/')}
         className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-emerald-700 transition cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Guru
@@ -438,7 +438,7 @@ export default function DetailGuruPage() {
               </h3>
               <p className="text-xs text-slate-500 font-medium">Jadwal mingguan bimbingan belajar khusus guru ini</p>
             </div>
-            {can('create', 'jadwal') && (
+            {can('create', 'schedules') && (
               <Button variant="primary" size="sm" onClick={() => setIsAddJadwalOpen(!isAddJadwalOpen)} className="shrink-0 text-xs font-bold whitespace-nowrap">
                 <Plus className="w-4 h-4 mr-1 text-amber-300" /> Tambah Jadwal Guru Ini
               </Button>
@@ -531,7 +531,7 @@ export default function DetailGuruPage() {
                             </span>
 
                             <div className="flex items-center gap-1">
-                              {can('update', 'jadwal') && (
+                              {can('update', 'schedules') && (
                                 <button
                                   onClick={() => handleEditClick(sch)}
                                   className="p-1 text-slate-500 hover:text-emerald-700 rounded-md hover:bg-white cursor-pointer"
@@ -540,7 +540,7 @@ export default function DetailGuruPage() {
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
                               )}
-                              {can('delete', 'jadwal') && (
+                              {can('delete', 'schedules') && (
                                 <button
                                   onClick={() => setDeleteTargetJadwal(sch)}
                                   className="p-1 text-slate-400 hover:text-rose-600 rounded-md hover:bg-white cursor-pointer"
@@ -670,7 +670,7 @@ export default function DetailGuruPage() {
       {activeTab === 'murid' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {studentList.length > 0 ? (
-            studentList.map((std: any) => (
+            studentList.map((std) => (
               <Card key={std.id} className="p-4 sm:p-6 space-y-4 bg-white border border-slate-200 shadow-xs hover:shadow-md transition min-w-0">
                 <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                   <Avatar src={std.avatar_url} name={std.name} size="lg" className="ring-2 ring-amber-400 shrink-0" />

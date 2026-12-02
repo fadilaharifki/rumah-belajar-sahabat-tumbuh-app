@@ -1,20 +1,18 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   useReactTable,
   getCoreRowModel,
-  getPaginationRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
   flexRender,
   ColumnDef,
+  PaginationState,
   SortingState
 } from '@tanstack/react-table';
-import { ShieldCheck, UserPlus, Search, Phone, Eye, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, User, CheckSquare, AlertTriangle, ChevronRight, Filter, GraduationCap, Plus, ClipboardList, RotateCcw, Archive } from 'lucide-react';
+import { UserPlus, Phone, Eye, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, User, CheckSquare, AlertTriangle, ChevronRight, GraduationCap, Plus, ClipboardList, RotateCcw, Archive } from 'lucide-react';
 import {
-  useSiswaQuery,
+  useSiswaListQuery,
   useInfiniteSiswaQuery,
   useCreateSiswaMutation,
   useUpdateSiswaMutation,
@@ -23,7 +21,7 @@ import {
   useRestoreSiswaMutation,
   StudentItem
 } from '@/hooks/queries/useSiswaQueries';
-import { useWaliQuery } from '@/hooks/queries/useWaliQueries';
+import { useParentOptionsQuery } from '@/hooks/queries/useWaliQueries';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
@@ -35,8 +33,9 @@ import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Select } from '@/components/atoms/Select';
 import { Modal } from '@/components/atoms/Modal';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { TablePagination } from '@/components/molecules/TablePagination';
-import { SkeletonTable, Skeleton } from '@/components/atoms/Skeleton';
+import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
 import { StudentSessionRates } from '@/components/organisms/StudentSessionRates';
@@ -49,45 +48,66 @@ function formatRichContent(text?: string): string {
   return text.replace(/\n/g, '<br />');
 }
 
+const emptyStudents: StudentItem[] = [];
+const mobileBreakpoint = '(width < 48rem)';
+
+function subscribeToMobile(onChange: () => void) {
+  const media = window.matchMedia(mobileBreakpoint);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function isMobileViewport() {
+  return window.matchMedia(mobileBreakpoint).matches;
+}
+
 export default function DataSiswaPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { can } = useAbility();
   const canManageRates = user?.role === 'admin' || user?.role === 'staff';
 
+  const isMobile = useSyncExternalStore<boolean | null>(subscribeToMobile, isMobileViewport, () => null);
+  const [globalFilter, setGlobalFilter] = useState('');
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [sorting, setSorting] = useState<SortingState>([]);
   const activeSortBy = sorting[0]?.id;
-  const activeSortOrder = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
+  const activeSortOrder: 'asc' | 'desc' | undefined = sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined;
   const [statusFilter, setStatusFilter] = useState<'Semua' | 'Aktif' | 'Nonaktif' | 'Terhapus'>('Semua');
 
-  // TanStack Query Hooks for Siswa & Wali with BE sorting & status filter
-  const backendStatus = statusFilter === 'Terhapus' ? 'Terhapus' : undefined;
-  const { data: allStudents = [], isLoading } = useSiswaQuery(activeSortBy, activeSortOrder, backendStatus);
-  const {
-    data: infiniteData,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage
-  } = useInfiniteSiswaQuery(6);
-
-  const { data: parents = [] } = useWaliQuery();
-
-  const parentOptions = useMemo(() => {
-    return parents.map((p) => ({
-      value: p.id,
-      label: p.name,
-      subLabel: p.phone
-    }));
-  }, [parents]);
+  const filters = { sortBy: activeSortBy, sortOrder: activeSortOrder, status: statusFilter, search: globalFilter };
+  const desktop = useSiswaListQuery(filters, pagination.pageIndex + 1, pagination.pageSize, isMobile === false);
+  const mobile = useInfiniteSiswaQuery(6, filters, isMobile === true);
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = mobile;
+  const activeQuery = isMobile ? mobile : desktop;
+  const { isLoading, error: listError, refetch: refetchList } = activeQuery;
+  const students = desktop.data?.items ?? emptyStudents;
+  const mobileStudents = mobile.data?.pages.flatMap(({ items }) => items) ?? emptyStudents;
+  const counts = isMobile ? mobile.data?.pages[0]?.counts : desktop.data?.counts;
+  const handleSearch = useCallback((query: string) => {
+    setGlobalFilter(query);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, []);
 
   const createSiswaMutation = useCreateSiswaMutation();
   const updateSiswaMutation = useUpdateSiswaMutation();
   const deleteSiswaMutation = useDeleteSiswaMutation();
   const restoreSiswaMutation = useRestoreSiswaMutation();
 
-  const [globalFilter, setGlobalFilter] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
+  const { data: parents = [], isLoading: loadingGuardians, error: guardiansError, refetch: refetchGuardians } = useParentOptionsQuery(
+    (isFormOpen && can('create', 'students')) || (Boolean(editingStudent) && can('update', 'students'))
+  );
+  const parentOptions = useMemo(() => parents.map((parent) => ({
+    value: parent.id, label: parent.name,
+  })), [parents]);
+  const guardianFeedback = guardiansError && (
+    <p role="alert" className="mt-1 text-xs text-rose-700">
+      Pilihan wali gagal dimuat.{' '}
+      <button type="button" className="underline" onClick={() => void refetchGuardians()}>Coba lagi</button>
+    </p>
+  );
   const [editSection, setEditSection] = useState<'profile' | 'rates'>('profile');
   const showEditRates = canManageRates && editSection === 'rates';
   const [deleteTargetStudent, setDeleteTargetStudent] = useState<StudentItem | null>(null);
@@ -117,44 +137,6 @@ export default function DataSiswaPage() {
   const [editStatus, setEditStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
   const [editNotes, setEditNotes] = useState('');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
-
-  // Role-Based Data Scoping Filter for Desktop
-  const students = useMemo(() => {
-    let list = allStudents;
-    if (user?.role === 'parent' && user?.parent_id) {
-      list = list.filter((st) => st.parent_id === user.parent_id);
-    }
-    if (statusFilter === 'Aktif') {
-      return list.filter((st) => st.status === 'Aktif' && !st.is_deleted);
-    }
-    if (statusFilter === 'Nonaktif') {
-      return list.filter((st) => st.status === 'Nonaktif' && !st.is_deleted);
-    }
-    if (statusFilter === 'Terhapus') {
-      return list.filter((st) => st.is_deleted || Boolean(st.deleted_at));
-    }
-    return list.filter((st) => !st.is_deleted);
-  }, [allStudents, user, statusFilter]);
-
-  // Combined Infinite Scroll Items for Mobile View
-  const mobileStudents = useMemo(() => {
-    if (!infiniteData?.pages) return students;
-    const allInfinite = infiniteData.pages.flatMap((page) => page.items);
-
-    let filtered = allInfinite;
-    if (user?.role === 'parent' && user?.parent_id) {
-      filtered = allInfinite.filter((st) => st.parent_id === user.parent_id);
-    }
-
-    if (!globalFilter) return filtered;
-    const lower = globalFilter.toLowerCase();
-    return filtered.filter(
-      (st) =>
-        st.name.toLowerCase().includes(lower) ||
-        st.grade.toLowerCase().includes(lower) ||
-        st.parent_name.toLowerCase().includes(lower)
-    );
-  }, [infiniteData, students, user, globalFilter]);
 
   const handleSiswaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,6 +179,10 @@ export default function DataSiswaPage() {
     const id = deleteTargetStudent.id;
     setDeleteTargetStudent(null);
     await deleteSiswaMutation.mutateAsync(id);
+    setSelectedIds((current) => current.filter((selected) => selected !== id));
+    if (!isMobile && students.length === 1) {
+      setPagination((current) => ({ ...current, pageIndex: Math.max(0, current.pageIndex - 1) }));
+    }
   };
 
   const handleEditClick = (std: StudentItem) => {
@@ -234,12 +220,11 @@ export default function DataSiswaPage() {
 
   const bulkDeleteSiswaMutation = useBulkDeleteSiswaMutation();
 
-  const toggleSelectAll = (allList: StudentItem[]) => {
-    if (selectedIds.length === allList.length && allList.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(allList.map((s) => s.id));
-    }
+  const toggleSelectAll = (pageStudents: StudentItem[]) => {
+    const pageIds = pageStudents.map(({ id }) => id);
+    setSelectedIds((current) => pageIds.every((id) => current.includes(id))
+      ? current.filter((id) => !pageIds.includes(id))
+      : [...new Set([...current, ...pageIds])]);
   };
 
   const toggleSelectOne = (id: string) => {
@@ -257,7 +242,7 @@ export default function DataSiswaPage() {
         header: () => (
           <Checkbox
             aria-label="Pilih semua baris"
-            checked={students.length > 0 && selectedIds.length === students.length}
+            checked={students.length > 0 && students.every(({ id }) => selectedIds.includes(id))}
             onChange={() => toggleSelectAll(students)}
           />
         ),
@@ -385,14 +370,14 @@ export default function DataSiswaPage() {
                 type="button"
                 onClick={async (e) => {
                   e.stopPropagation();
-                  if (!can('update', 'siswa')) return;
+                  if (!can('update', 'students')) return;
                   const nextStatus = st === 'Aktif' ? 'Nonaktif' : 'Aktif';
                   await updateSiswaMutation.mutateAsync({
                     id: info.row.original.id,
                     status: nextStatus
                   });
                 }}
-                disabled={updateSiswaMutation.isPending || !can('update', 'siswa')}
+                disabled={updateSiswaMutation.isPending || !can('update', 'students')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition cursor-pointer border shadow-2xs group/btn ${st === 'Aktif'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400'
                   : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200'
@@ -423,7 +408,7 @@ export default function DataSiswaPage() {
           return (
             <div className="flex items-center justify-end gap-1">
               {isDeleted ? (
-                can('update', 'siswa') && (
+                can('update', 'students') && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -462,7 +447,7 @@ export default function DataSiswaPage() {
                     <Eye className="w-3.5 h-3.5 mr-1" /> Detail <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
                   </Button>
 
-                  {can('update', 'siswa') && (
+                  {can('update', 'students') && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -475,7 +460,7 @@ export default function DataSiswaPage() {
                     </button>
                   )}
 
-                  {can('delete', 'siswa') && (
+                  {can('delete', 'students') && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -503,21 +488,17 @@ export default function DataSiswaPage() {
   const table = useReactTable({
     data: students,
     columns,
-    state: {
-      globalFilter,
-      sorting
+    state: { sorting, pagination },
+    manualPagination: true,
+    manualSorting: true,
+    enableMultiSort: false,
+    rowCount: desktop.data?.pagination.total ?? 0,
+    onPaginationChange: setPagination,
+    onSortingChange: (updater) => {
+      setSorting(updater);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    onGlobalFilterChange: setGlobalFilter,
-    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    initialState: {
-      pagination: {
-        pageSize: 10
-      }
-    }
   });
 
   return (
@@ -542,15 +523,10 @@ export default function DataSiswaPage() {
 
         <div className="flex flex-col md:flex-row items-center gap-2 ml-auto w-full sm:w-auto">
           <div className="w-full sm:w-64">
-            <Input
-              icon={Search}
-              placeholder="Cari siswa, jenjang, wali..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-            />
+            <SearchInput placeholder="Cari siswa, jenjang, wali…" onSearch={handleSearch} />
           </div>
 
-          {can('create', 'siswa') && (
+          {can('create', 'students') && (
             <div className="flex items-center gap-2 w-full">
               <div className='flex w-full'>
                 <Button
@@ -588,20 +564,16 @@ export default function DataSiswaPage() {
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
         {(['Semua', 'Aktif', 'Nonaktif', 'Terhapus'] as const).map((tab) => {
           const isActive = statusFilter === tab;
-          const count =
-            tab === 'Semua'
-              ? allStudents.filter((s) => !s.is_deleted).length
-              : tab === 'Aktif'
-                ? allStudents.filter((s) => s.status === 'Aktif' && !s.is_deleted).length
-                : tab === 'Nonaktif'
-                  ? allStudents.filter((s) => s.status === 'Nonaktif' && !s.is_deleted).length
-                  : allStudents.filter((s) => s.is_deleted || Boolean(s.deleted_at)).length;
+          const count = counts?.[tab];
 
           return (
             <button
               key={tab}
               type="button"
-              onClick={() => setStatusFilter(tab)}
+              onClick={() => {
+                setStatusFilter(tab);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
+              }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${isActive
                 ? tab === 'Terhapus'
                   ? 'bg-rose-600 text-white shadow-2xs'
@@ -615,7 +587,7 @@ export default function DataSiswaPage() {
                 className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                   }`}
               >
-                {count}
+                {count ?? '–'}
               </span>
             </button>
           );
@@ -647,7 +619,7 @@ export default function DataSiswaPage() {
             >
               Batal Pilih
             </Button>
-            {can('delete', 'siswa') && (
+            {can('delete', 'students') && (
               <Button
                 variant="danger"
                 size="sm"
@@ -694,7 +666,7 @@ export default function DataSiswaPage() {
 
       {/* 2. REUSABLE MODAL: TAMBAH SISWA BIMBINGAN BARU */}
       <Modal
-        isOpen={isFormOpen && can('create', 'siswa')}
+        isOpen={isFormOpen && can('create', 'students')}
         onClose={() => setIsFormOpen(false)}
         title="Tambah Siswa Bimbingan Baru"
         icon={UserPlus}
@@ -759,15 +731,18 @@ export default function DataSiswaPage() {
                 </div>
 
                 {parentMode === 'select' ? (
-                  <Select
-                    options={parentOptions}
-                    value={sParentId}
-                    onChange={(val) => setSParentId(val)}
-                    placeholder="-- Cari Orang Tua / Wali Terdaftar --"
-                    isSearchable
-                    isClearable
-                    disabled={isUploadingPhoto}
-                  />
+                  <>
+                    <Select
+                      options={parentOptions}
+                      value={sParentId}
+                      onChange={(val) => setSParentId(val)}
+                      placeholder={loadingGuardians ? 'Memuat pilihan wali…' : 'Cari wali terdaftar'}
+                      isSearchable
+                      isClearable
+                      disabled={isUploadingPhoto || loadingGuardians || Boolean(guardiansError)}
+                    />
+                    {guardianFeedback}
+                  </>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
@@ -862,14 +837,17 @@ export default function DataSiswaPage() {
             <div>
               <Label>Tautan Orang Tua / Wali:</Label>
               <Select
-                options={parentOptions}
+                options={editParentId && !parentOptions.some(({ value }) => value === editParentId)
+                  ? [...parentOptions, { value: editParentId, label: editingStudent?.parent_name || 'Wali saat ini' }]
+                  : parentOptions}
                 value={editParentId}
                 onChange={(val) => setEditParentId(val)}
-                placeholder="-- Cari Orang Tua / Wali Terdaftar --"
+                placeholder={loadingGuardians ? 'Memuat pilihan wali…' : 'Cari wali terdaftar'}
                 isSearchable
                 isClearable
-                disabled={isUploadingPhoto}
+                disabled={isUploadingPhoto || loadingGuardians || Boolean(guardiansError)}
               />
+              {guardianFeedback}
             </div>
             <div>
               <Label>Catatan Khusus Belajar / Kebutuhan Siswa:</Label>
@@ -943,7 +921,7 @@ export default function DataSiswaPage() {
             </div>
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-              {can('update', 'siswa') && (
+              {can('update', 'students') && (
                 <button
                   onClick={() => {
                     const target = diagnosaTargetStudent;
@@ -971,8 +949,15 @@ export default function DataSiswaPage() {
 
 
 
-      {isLoading ? (
+      {isMobile === null || isLoading ? (
         <SkeletonTable rows={4} />
+      ) : listError ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
+          {listError.message}
+          <button type="button" onClick={() => void refetchList()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
       ) : (
         <>
           {/* VERSION 1: WEB / DESKTOP VIEW (TABLE FORMAT WITH PAGINATION) - Visible on md screens (>=768px) */}
@@ -1072,14 +1057,14 @@ export default function DataSiswaPage() {
                               type="button"
                               onClick={async (e) => {
                                 e.stopPropagation();
-                                if (!can('update', 'siswa')) return;
+                                if (!can('update', 'students')) return;
                                 const nextStatus = std.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
                                 await updateSiswaMutation.mutateAsync({
                                   id: std.id,
                                   status: nextStatus
                                 });
                               }}
-                              disabled={updateSiswaMutation.isPending || !can('update', 'siswa')}
+                              disabled={updateSiswaMutation.isPending || !can('update', 'students')}
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer border ${std.status === 'Aktif'
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                                 : 'bg-slate-100 text-slate-700 border-slate-300'
@@ -1148,7 +1133,7 @@ export default function DataSiswaPage() {
 
                     <div className="flex items-center gap-1">
                       {std.is_deleted ? (
-                        can('update', 'siswa') && (
+                        can('update', 'students') && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -1164,7 +1149,7 @@ export default function DataSiswaPage() {
                         )
                       ) : (
                         <>
-                          {can('update', 'siswa') && (
+                          {can('update', 'students') && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1177,7 +1162,7 @@ export default function DataSiswaPage() {
                             </button>
                           )}
 
-                          {can('delete', 'siswa') && (
+                          {can('delete', 'students') && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1248,6 +1233,7 @@ export default function DataSiswaPage() {
               disabled={bulkDeleteSiswaMutation.isPending}
               onClick={async () => {
                 await bulkDeleteSiswaMutation.mutateAsync(selectedIds);
+                setPagination((current) => ({ ...current, pageIndex: 0 }));
                 setSelectedIds([]);
                 setIsBulkDeleteModalOpen(false);
               }}
