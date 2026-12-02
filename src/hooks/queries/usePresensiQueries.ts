@@ -207,18 +207,18 @@ export function useSubmitSessionLogMutation() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Gagal mengirim laporan belajar siswa');
+        throw new Error(err.error?.message || 'Gagal mengirim laporan belajar siswa');
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
       queryClient.invalidateQueries({ queryKey: ['approval-list'] });
       queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
-      toast.success(data?.message || 'Laporan belajar berhasil disimpan dan menunggu persetujuan.');
+      toast.success('Laporan belajar berhasil disimpan dan menunggu persetujuan.');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Gagal mengirim laporan belajar!');

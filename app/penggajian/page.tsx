@@ -31,7 +31,7 @@ export default function PenggajianPage() {
   // TanStack Queries
   const { data: allTeachers = [], isLoading: isLoadingGuru } = useGuruQuery(undefined, undefined, !isTeacher && can('list', 'guru'));
   const { data: payrollRows = [], isLoading: isLoadingPayroll, isError: payrollFailed } =
-    usePayrollQuery(selectedMonth, user?.role === 'admin' || user?.role === 'staff');
+    usePayrollQuery(selectedMonth, !isTeacher && can('read', 'penggajian'));
 
   const { data: teacherDetail, isLoading: isLoadingTeacherDetail, isError: teacherPayrollFailed } = useGuruDetailQuery(
     isTeacher ? user?.teacher_id ?? '' : '',

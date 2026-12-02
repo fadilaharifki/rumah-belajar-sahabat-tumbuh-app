@@ -147,51 +147,53 @@ export function useGuruDetailQuery(id: string, month: string) {
   });
 }
 
+const payrollStatusToUi = { draft: 'Draft', pending: 'Pending', calculated: 'Calculated', paid: 'Lunas' } as const;
+const payrollStatusToApi = { Draft: 'draft', Pending: 'pending', Lunas: 'paid' } as const;
+
+type PayrollRow = {
+  teacher_id: string;
+  total_sessions: number;
+  total_amount: number;
+  missing_rate_sessions: number;
+  status: keyof typeof payrollStatusToUi;
+};
+
 export function usePayrollQuery(month: string, enabled: boolean) {
-  return useQuery<{
-    teacher_id: string;
-    total_sessions: number;
-    total_amount: number;
-    missing_rate_sessions: number;
-    status: string;
-  }[]>({
-    queryKey: ['payroll', month],
-    enabled,
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery({
+    queryKey: ['payroll', userId, month],
+    enabled: enabled && Boolean(userId),
     queryFn: async () => {
-      const res = await fetch(`/api/payroll?month=${month}`);
-      if (!res.ok) throw new Error('Gagal mengambil rekap honor');
-      return (await res.json()).data;
+      const params = new URLSearchParams({ month });
+      const res = await fetch(`/api/payroll?${params}`);
+      const { data } = await readGuruResponse<PayrollRow[]>(res, 'Gagal mengambil rekap honor.');
+      return data.map((row) => ({ ...row, status: payrollStatusToUi[row.status] }));
     }
   });
 }
 
-// Update the payment status of a teacher’s monthly rekap.
 export function useUpdatePayrollMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: {
       teacher_id: string;
       period_month: string;
-      status: 'Lunas' | 'Pending' | 'Draft';
+      status: keyof typeof payrollStatusToApi;
     }) => {
       const res = await fetch('/api/payroll', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, status: payrollStatusToApi[payload.status] })
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Gagal memperbarui status payroll');
-      }
-      return res.json();
+      return readGuruResponse(res, 'Gagal memperbarui status honor.');
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
       queryClient.invalidateQueries({ queryKey: ['payroll'] });
-      toast.success(data?.message || 'Status Payroll berhasil diperbarui!');
+      toast.success('Status honor berhasil diperbarui.');
     },
     onError: (err) => {
-      toast.error(err.message || 'Gagal memperbarui status payroll!');
+      toast.error(err.message || 'Gagal memperbarui status honor.');
     }
   });
 }
