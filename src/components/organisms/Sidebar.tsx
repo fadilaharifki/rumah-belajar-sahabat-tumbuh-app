@@ -63,7 +63,6 @@ export const Sidebar: React.FC = () => {
         { name: 'Jadwal Ngajar', href: '/jadwal', icon: CalendarDays, isVisible: can('read', 'jadwal') },
         { name: 'Presensi Check-In', href: '/presensi', icon: Camera, isVisible: can('read', 'presensi') },
         { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove },
-        { name: 'Data Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
       ],
     },
     {
@@ -73,6 +72,7 @@ export const Sidebar: React.FC = () => {
         { name: 'Wali Siswa', href: '/data-wali', icon: HeartHandshake, isVisible: can('read', 'wali') },
         { name: 'Guru', href: '/data-guru', icon: UserCheck, isVisible: can('list', 'guru') || Boolean(user?.teacher_id && can('read_own', 'guru')) },
         { name: 'Staf', href: '/data-staff', icon: Users, isVisible: can('read', 'staff') },
+        { name: 'Data Kelompok', href: '/kelompok', icon: UsersRound, isVisible: can('read', 'kelompok') },
       ],
     },
     {

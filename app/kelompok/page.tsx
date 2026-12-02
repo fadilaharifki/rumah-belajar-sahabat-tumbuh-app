@@ -12,9 +12,10 @@ import { Select } from '@/components/atoms/Select';
 import { Skeleton } from '@/components/atoms/Skeleton';
 import { GroupSchedules, type LearningGroup } from '@/components/organisms/GroupSchedules';
 import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
-import { useSiswaQuery } from '@/hooks/queries/useSiswaQueries';
+import { useStudentOptionsQuery } from '@/hooks/queries/useSiswaQueries';
 import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
+import type { ApiResponse } from '@/lib/api-response';
 import { toast } from '@/stores/useToastStore';
 
 export default function KelompokPage() {
@@ -24,9 +25,9 @@ export default function KelompokPage() {
   const canCreate = can('create', 'kelompok');
   const canManage = can('update', 'kelompok');
   const canArchive = can('soft_delete', 'kelompok');
-  const { data: teachers = [] } = useGuruOptionsQuery(canCreate);
-  const { data: students = [] } = useSiswaQuery();
   const [formOpen, setFormOpen] = useState(false);
+  const { data: teachers = [] } = useGuruOptionsQuery(formOpen && canCreate);
+  const { data: students = [] } = useStudentOptionsQuery(canManage || (formOpen && canCreate));
   const [teacherId, setTeacherId] = useState('');
   const [honor, setHonor] = useState('');
   const [roster, setRoster] = useState<string[]>([]);
@@ -36,27 +37,27 @@ export default function KelompokPage() {
     queryKey: ['learning-groups', user?.id],
     enabled: Boolean(user?.id) && can('read', 'kelompok'),
     queryFn: async () => {
-      const response = await fetch('/api/kelompok');
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      const response = await fetch('/api/groups');
+      const body: ApiResponse<LearningGroup[]> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
       return body.data;
     }
   });
   const teacherOptions = teachers.filter((teacher) => teacher.status === 'Aktif')
     .map((teacher) => ({ value: teacher.id, label: teacher.name }));
-  const studentOptions = students.filter((student) => student.status === 'Aktif' && !student.is_deleted)
+  const studentOptions = students
     .map((student) => ({ value: student.id, label: `${student.name} - ${student.grade}` }));
   const groups = groupsQuery.data ?? [];
 
   const createMutation = useMutation({
     mutationFn: async (title: FormDataEntryValue | null) => {
-      const response = await fetch('/api/kelompok', {
+      const response = await fetch('/api/groups', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, teacherId, honor: Number(honor), students: roster })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      const body: ApiResponse<{ id: string }> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
     },
     onSuccess: () => {
       setFormOpen(false);
@@ -67,9 +68,9 @@ export default function KelompokPage() {
   });
   const archiveMutation = useMutation({
     mutationFn: async (id: string) => {
-      const response = await fetch(`/api/kelompok/${id}`, { method: 'DELETE' });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error);
+      const response = await fetch(`/api/groups/${id}`, { method: 'DELETE' });
+      const body: ApiResponse<{ id: string }> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
     },
     onSuccess: () => {
       setArchiveTarget(null);

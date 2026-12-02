@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ApiResponse } from '@/lib/api-response';
 import { format } from 'date-fns';
 import { Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/atoms/Badge';
@@ -114,7 +115,7 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (selected: MemberChange) => {
-      const response = await fetch(`/api/kelompok/${group.id}`, {
+      const response = await fetch(`/api/groups/${group.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -123,8 +124,8 @@ function GroupDetails({ group, destinations, students, canManage, onClose }: {
           ...(selected.action === 'move' ? { destinationId } : {})
         })
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || 'Anggota kelompok gagal diperbarui.');
+      const body: ApiResponse<{ id: string }> = await response.json();
+      if (!body.success) throw new Error(body.error.message);
     },
     onSuccess: async () => {
       await Promise.all(['learning-groups', 'group-schedule-options', 'weekly-group-schedules', 'group-meetings'].map((key) =>
