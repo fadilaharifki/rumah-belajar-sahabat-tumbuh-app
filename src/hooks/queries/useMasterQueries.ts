@@ -105,10 +105,10 @@ export const useParentsQuery = () => {
   return useQuery<ParentItem[]>({
     queryKey: ['parents'],
     queryFn: async () => {
-      const res = await fetch('/api/wali');
+      const res = await fetch('/api/parents');
       if (!res.ok) throw new Error('Gagal mengambil data wali siswa');
       const json = await res.json();
-      return ((json.data ?? []) as Teacher[]).map((teacher) => ({ ...teacher, status: accountStatusToUi(teacher.status) }));
+      return ((json.data ?? []) as (ParentItem & { children_count: number })[]).map((guardian) => ({ ...guardian, studentCount: guardian.children_count }));
     },
     staleTime: 1000 * 60 * 5
   });
@@ -119,7 +119,7 @@ export const useCreateParentMutation = () => {
 
   return useMutation({
     mutationFn: async (newParent: Partial<ParentItem>) => {
-      const res = await fetch('/api/wali', {
+      const res = await fetch('/api/parents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newParent)
@@ -129,6 +129,8 @@ export const useCreateParentMutation = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['parents'] });
+      queryClient.invalidateQueries({ queryKey: ['wali'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast.success('Data wali siswa berhasil disimpan!');
     },
     onError: (err: any) => {

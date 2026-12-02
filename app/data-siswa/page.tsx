@@ -21,7 +21,7 @@ import {
   useRestoreSiswaMutation,
   StudentItem
 } from '@/hooks/queries/useSiswaQueries';
-import { useWaliQuery } from '@/hooks/queries/useWaliQueries';
+import { useParentOptionsQuery } from '@/hooks/queries/useWaliQueries';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useAbility } from '@/hooks/useAbility';
 import { Card } from '@/components/atoms/Card';
@@ -96,12 +96,18 @@ export default function DataSiswaPage() {
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
-  const { data: parents = [] } = useWaliQuery(
-    undefined, undefined, (isFormOpen && can('create', 'siswa')) || (Boolean(editingStudent) && can('update', 'siswa'))
+  const { data: parents = [], isLoading: loadingGuardians, error: guardiansError, refetch: refetchGuardians } = useParentOptionsQuery(
+    (isFormOpen && can('create', 'siswa')) || (Boolean(editingStudent) && can('update', 'siswa'))
   );
   const parentOptions = useMemo(() => parents.map((parent) => ({
-    value: parent.id, label: parent.name, subLabel: parent.phone,
+    value: parent.id, label: parent.name,
   })), [parents]);
+  const guardianFeedback = guardiansError && (
+    <p role="alert" className="mt-1 text-xs text-rose-700">
+      Pilihan wali gagal dimuat.{' '}
+      <button type="button" className="underline" onClick={() => void refetchGuardians()}>Coba lagi</button>
+    </p>
+  );
   const [editSection, setEditSection] = useState<'profile' | 'rates'>('profile');
   const showEditRates = canManageRates && editSection === 'rates';
   const [deleteTargetStudent, setDeleteTargetStudent] = useState<StudentItem | null>(null);
@@ -725,15 +731,18 @@ export default function DataSiswaPage() {
                 </div>
 
                 {parentMode === 'select' ? (
-                  <Select
-                    options={parentOptions}
-                    value={sParentId}
-                    onChange={(val) => setSParentId(val)}
-                    placeholder="-- Cari Orang Tua / Wali Terdaftar --"
-                    isSearchable
-                    isClearable
-                    disabled={isUploadingPhoto}
-                  />
+                  <>
+                    <Select
+                      options={parentOptions}
+                      value={sParentId}
+                      onChange={(val) => setSParentId(val)}
+                      placeholder={loadingGuardians ? 'Memuat pilihan wali…' : 'Cari wali terdaftar'}
+                      isSearchable
+                      isClearable
+                      disabled={isUploadingPhoto || loadingGuardians || Boolean(guardiansError)}
+                    />
+                    {guardianFeedback}
+                  </>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
@@ -828,14 +837,17 @@ export default function DataSiswaPage() {
             <div>
               <Label>Tautan Orang Tua / Wali:</Label>
               <Select
-                options={parentOptions}
+                options={editParentId && !parentOptions.some(({ value }) => value === editParentId)
+                  ? [...parentOptions, { value: editParentId, label: editingStudent?.parent_name || 'Wali saat ini' }]
+                  : parentOptions}
                 value={editParentId}
                 onChange={(val) => setEditParentId(val)}
-                placeholder="-- Cari Orang Tua / Wali Terdaftar --"
+                placeholder={loadingGuardians ? 'Memuat pilihan wali…' : 'Cari wali terdaftar'}
                 isSearchable
                 isClearable
-                disabled={isUploadingPhoto}
+                disabled={isUploadingPhoto || loadingGuardians || Boolean(guardiansError)}
               />
+              {guardianFeedback}
             </div>
             <div>
               <Label>Catatan Khusus Belajar / Kebutuhan Siswa:</Label>

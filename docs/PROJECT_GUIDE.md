@@ -10,7 +10,7 @@ Mulai dari baris fitur yang sedang dikerjakan. Ikuti halaman dan hook ke API, la
 | --- | --- | --- |
 | Login dan profil | [login](../app/login/page.tsx), [useAuth](../src/hooks/useAuth.ts), [useAuthStore](../src/stores/useAuthStore.ts) | [API auth](../app/api/auth), `auth.users`, `auth.identities`, `public.users` |
 | Pengguna dan peran | [data pengguna](../app/data-pengguna/page.tsx), [manajemen peran](../app/manajemen-peran/page.tsx), [useAbility](../src/hooks/useAbility.ts) | [API users](../app/api/users), [API roles](../app/api/roles), [Dropdown peran](../app/api/dropdown/roles/route.ts), `users`, `roles`, `permissions`, `role_permissions` |
-| Data siswa, wali, guru, dan staf | [siswa](../app/data-siswa/page.tsx), [wali](../app/data-wali/page.tsx), [guru](../app/data-guru/page.tsx), [staf](../app/data-staff/page.tsx) | [API siswa](../app/api/students), [API wali](../app/api/wali), [API guru](../app/api/teachers), [API staf](../app/api/staff), `students`, `parents`, `teachers`, `staff` |
+| Data siswa, wali, guru, dan staf | [siswa](../app/data-siswa/page.tsx), [wali](../app/data-wali/page.tsx), [guru](../app/data-guru/page.tsx), [staf](../app/data-staff/page.tsx) | [API siswa](../app/api/students), [API wali](../app/api/parents), [API guru](../app/api/teachers), [API staf](../app/api/staff), `students`, `parents`, `teachers`, `staff` |
 | Jadwal | [jadwal](../app/jadwal/page.tsx), [useJadwalQueries](../src/hooks/queries/useJadwalQueries.ts) | [API jadwal](../app/api/jadwal), `schedules`, `learning_groups`, `learning_group_members` |
 | Kelompok | [kelompok](../app/kelompok/page.tsx) | [API kelompok](../app/api/kelompok), `learning_groups`, `learning_group_members` |
 | Presensi dan jurnal | [presensi](../app/presensi/page.tsx), [usePresensiQueries](../src/hooks/queries/usePresensiQueries.ts) | [`/api/presensi`](../app/api/presensi/route.ts), [`/api/session-logs`](../app/api/session-logs/route.ts), `attendance_records`, `learning_sessions`, `schedules` |
@@ -34,6 +34,10 @@ API Manajemen Peran memerlukan sesi aktif, izin `roles:manage`, dan `DATABASE_UR
 ## Data Siswa
 
 API Siswa memakai Drizzle dan respons standar. `GET /api/students` menerima `page`, `pageSize`, `search`, dan `status` (`all`, `active`, `inactive`, atau `archived`). Respons memuat `meta.pagination` serta `meta.counts`. Detail tersedia di `/api/students/[id]/detail` dan tarif di `/api/students/[id]/rates`. Label status di UI tetap bahasa Indonesia. Migrasi `36` mengganti nilai enum PostgreSQL menjadi `active` dan `inactive`, serta memperbarui fungsi Kelompok dan sinkronisasi jadwal. Rilis perubahan backend bersama migrasi ini. Desktop memakai tabel berpaginasi dan HP memuat kartu bertahap dengan filter yang sama. Akun Wali hanya melihat siswa yang terhubung melalui `parents.user_id`. Pembuatan siswa dan wali baru berjalan dalam satu transaksi. Tarif tetap memeriksa izin lewat RPC `can_manage_session_honor` dengan sesi pengguna.
+
+## Data Wali
+
+`GET /api/parents` memakai Drizzle, izin `wali:read`, pagination, dan pencarian server. Form Siswa mengambil pilihan dari `GET /api/dropdown/parents`, yang mengirim ID dan nama saat form dibuka. Akun wali hanya mendapat pilihan yang terhubung ke akunnya. Penghapusan wali melepas tautan siswa melalui foreign key dan menghapus akun wali melalui trigger yang sudah ada.
 
 ## Data Staf
 
