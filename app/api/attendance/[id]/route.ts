@@ -1,7 +1,11 @@
+import { after } from 'next/server';
+import { runReportDraftsSafely } from '@/lib/learning-report-drafts';
 import { sql } from 'drizzle-orm';
 import { apiError, apiSuccess } from '@/lib/api-response';
 import { deleteGroupAttendance, isId, updateGroupMeeting } from '../group';
 import { attendanceScope, can, isTime, readBody, runAttendance } from '../shared';
+
+export const maxDuration = 60;
 
 type Context = { params: Promise<{ id: string }> };
 type Target = { id: string; user_id: string | null; supervisor_id: string | null; group_meeting_id: string | null };
@@ -22,7 +26,7 @@ export async function PUT(request: Request, { params }: Context) {
     return apiError('VALIDATION_ERROR', 'Provide valid attendance or review fields.');
   }
 
-  return runAttendance(status === 'ManualVerified' ? ['update', 'approve'] : status ? ['approve'] : ['update'], async (tx, actor) => {
+  const response = await runAttendance(status === 'ManualVerified' ? ['update', 'approve'] : status ? ['approve'] : ['update'], async (tx, actor) => {
     const [attendance] = await tx.execute<Target>(sql`
       select a.id, a.group_meeting_id, t.user_id, t.supervisor_id
       from public.attendance_records a left join public.teachers t on t.id = a.teacher_id
@@ -102,6 +106,8 @@ export async function PUT(request: Request, { params }: Context) {
     }
     return apiSuccess(updated);
   });
+  if (response.ok && (status === 'Valid' || status === 'ManualVerified')) after(() => runReportDraftsSafely());
+  return response;
 }
 
 export async function DELETE(request: Request, { params }: Context) {

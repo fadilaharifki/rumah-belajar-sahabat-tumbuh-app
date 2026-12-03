@@ -15,11 +15,11 @@ Mode otomatis berlaku untuk approval baru setelah pengaturan diaktifkan. Jika mo
 
 ## Urutan pengerjaan
 
-**Task 04 sudah diimplementasikan.** Terapkan migrasi `45` untuk memakai mode pengiriman. Task berikutnya adalah **05 — Catat pekerjaan pembuatan draf saat approval**.
+**Task 04–10 telah diimplementasikan.** Terapkan migrasi `45`–`48` dan konfigurasi AI serta WAHA. Task berikutnya adalah **11 — Uji ujung ke ujung dan rilis laporan teks**.
 
 | Task | Pekerjaan | Prasyarat | Selesai ketika |
 | --- | --- | --- | --- |
-| 01 | Siapkan `app_settings` untuk AI, tautan, dan versi sesi | — | Pengaturan punya default dan validasi. API key AI disimpan di Supabase Vault atau environment server. |
+| 01 | Siapkan `app_settings` untuk AI, tautan, dan versi sesi | — | Pengaturan punya default dan validasi. API key AI disimpan terenkripsi di `ai.report_generation.api_key`. |
 | 02 | Siapkan tabel laporan dan pengiriman | — | Laporan, jurnal, siswa, wali, dan akun yang bertindak tercatat. Versi laporan dan ID pesan WAHA punya aturan keunikan. |
 | 03 | Uji koneksi WAHA dengan nomor internal | WAHA dan nomor internal | QR bisa discan, sesi terhubung, dan teks sampai ke nomor internal. Media diuji pada task 14. |
 | 04 | Tambahkan Mode Pengiriman Laporan di Pengaturan Aplikasi | 01 | Key `reports.delivery` menyimpan `{"mode":"manual"}` atau `{"mode":"automatic"}`. Default Manual. Pengaturan dibaca dan diperbarui melalui API dengan izin `settings:manage`. |
@@ -50,3 +50,19 @@ Mode otomatis berlaku untuk approval baru setelah pengaturan diaktifkan. Jika mo
 4. Setelah terhubung, uji satu teks. Uji foto WebP dan opsi JPEG pada task 14. Cocokkan ID yang tampil di aplikasi dengan event `message.ack` di Event Monitor WAHA. Pada engine WEBJS, aktifkan `tagsEventsOn` untuk uji event ini. [Event Monitor WAHA](https://waha.devlike.pro/docs/how-to/dashboard/#event-monitor) · [Konfigurasi WEBJS](https://waha.devlike.pro/docs/engines/webjs/#session-config)
 
 Untuk production, gunakan alamat HTTPS WAHA yang dapat dijangkau Vercel, isi variabel di environment **Production**, lalu redeploy aplikasi.
+
+
+## Menjalankan draf AI
+
+Migrasi `47` mencatat satu pekerjaan per versi evaluasi yang disetujui. Setelah approval, server mencoba menjalankan antrean di latar belakang. Membuka draf juga bisa melanjutkan pekerjaan yang masih antre atau kehilangan lease. Di Vercel, set `CRON_SECRET` untuk pemulihan antrean melalui cron harian `/api/cron/report-drafts`.
+
+Untuk router yang kompatibel dengan `POST /chat/completions`, masukkan base URL dan model di **Setting → Pengaturan Aplikasi**. Gunakan domain HTTPS yang dapat dijangkau lewat IPv4 publik. Worker membaca base URL langsung dari `ai.report_generation.provider`. Pastikan penyedia itu diizinkan menerima catatan evaluasi. Key provider aktif dibaca dari field terenkripsi `ai.report_generation.api_key`. Key lama di Vault masih bisa dipakai. Set `AI_SETTINGS_ENCRYPTION_KEY` sebelum menyimpan key baru. Draf yang siap ditinjau bisa dikirim lewat WAHA.
+
+
+## Kirim laporan lewat WAHA
+
+Gunakan sesi WAHA yang terhubung. Di sesi itu, tambahkan webhook `message.ack` ke `https://<domain-aplikasi>/api/webhooks/waha` dengan `hmac.key` yang sama dengan `WAHA_WEBHOOK_SECRET` di environment server. Pada WEBJS, aktifkan `tagsEventsOn`. [Webhook WAHA](https://waha.devlike.pro/docs/how-to/events/#webhooks) · [Konfigurasi WEBJS](https://waha.devlike.pro/docs/engines/webjs/#session-config)
+
+Tujuan MVP adalah wali yang terhubung di profil siswa. Pemilik atau reviewer dengan izin `parents:update` bisa mencatat bahwa nomor itu sudah diverifikasi dan wali setuju menerima laporan. Simpan konfirmasi hanya setelah verifikasi dan persetujuan benar-benar dilakukan. Perubahan nomor mencabut konfirmasi. Reviewer dengan cakupan siswa dan izin approval bisa meninjau dan mengirim teks dari detail evaluasi.
+
+Mode Otomatis memakai versi mode dan tujuan saat approval. Agar lolos, ketiga bagian draf harus cocok dengan kalimat utuh di sumber, pemeriksaan sensitivitas harus lolos, dan persetujuan wali harus sudah tercatat saat approval. Hasil lain tetap bisa dikirim manual setelah ditinjau. Perubahan mode menghentikan pengiriman otomatis yang belum diambil untuk diserahkan ke WAHA. Status tidak terkonfirmasi diblokir dari retry untuk menghindari pesan ganda.

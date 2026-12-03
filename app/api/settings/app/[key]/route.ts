@@ -3,7 +3,7 @@ import { apiError, apiSuccess } from '@/lib/api-response';
 import { isAppSettingKey, validateAppSetting } from '@/lib/app-settings';
 import { getDatabase } from '@/lib/database';
 import { clearSessionCookies } from '@/lib/serverAuth';
-import { getReportProviders, saveReportApiKey } from '@/lib/report-ai-credentials';
+import { encryptReportApiKey, getReportProviders, readStoredReportCredential } from '@/lib/report-ai-credentials';
 import { normalizeReportProvider } from '@/lib/report-ai-provider';
 import { runSettingsRequest } from '../shared';
 
@@ -37,7 +37,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ke
       return apiError('VALIDATION_ERROR', 'The setting value is invalid.');
     }
 
-    let apiKey = '';
+    let encryptedKey: string | null = null;
     let providerId: string | null = null;
     if (key === 'ai.report_generation') {
       const setting = validateAppSetting(key, value);
@@ -46,12 +46,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ke
         return apiError('VALIDATION_ERROR', 'Enter a provider name or an HTTPS base URL without credentials or query parameters.');
       }
       if (body?.apiKey !== undefined) {
-        apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+        const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
         if (!providerId || !apiKey || apiKey.length > 1024 || !/^[!-~]+$/.test(apiKey)) {
           return apiError('VALIDATION_ERROR', 'Enter a provider and a valid API key.');
         }
+        encryptedKey = encryptReportApiKey(providerId, apiKey);
+        if (!encryptedKey) return apiError('INTERNAL_ERROR', 'Configure AI_SETTINGS_ENCRYPTION_KEY on the server before saving an API key.');
       }
-      if (setting.enabled && !apiKey && !(await getReportProviders()).some(({ id, configured }) => id === providerId && configured)) {
+      if (setting.enabled && !encryptedKey && !(await getReportProviders()).some(({ id, configured }) => id === providerId && configured)) {
         return apiError('VALIDATION_ERROR', 'Configure the selected AI provider before enabling report generation.');
       }
       value = { ...setting, provider: providerId, model: setting.model?.trim() ?? null };
@@ -72,16 +74,31 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ke
         }
       }
 
+      let storedValue = value;
+      if (key === 'ai.report_generation') {
+        const [current] = await tx.execute<{ value: unknown }>(sql`
+          select value from public.app_settings where key = ${key} for update
+        `);
+        if (!current) return apiError('NOT_FOUND', 'Application setting not found.');
+        const credential = readStoredReportCredential(current.value);
+        if (credential && credential.provider !== providerId && !encryptedKey) {
+          return apiError('VALIDATION_ERROR', 'Enter a new API key to switch providers.');
+        }
+        storedValue = {
+          ...validateAppSetting(key, value),
+          api_key: encryptedKey ?? credential?.encryptedKey ?? null,
+        };
+      }
+
       const [updated] = await tx.execute<{ value: unknown }>(sql`
         update public.app_settings
-        set value = ${JSON.stringify(value)}::jsonb, updated_by = ${profileId}
+        set value = ${JSON.stringify(storedValue)}::jsonb, updated_by = ${profileId}
         where key = ${key}
         returning value
       `);
       if (!updated) return apiError('NOT_FOUND', 'Application setting not found.');
-      if (apiKey && providerId) await saveReportApiKey(tx, providerId, apiKey);
       if (key === 'auth.session_version') return null;
-      return apiSuccess({ value: updated.value, sessionInvalidated: false });
+      return apiSuccess({ value: key === 'ai.report_generation' ? value : updated.value, sessionInvalidated: false });
     });
 
     if (result) return result;

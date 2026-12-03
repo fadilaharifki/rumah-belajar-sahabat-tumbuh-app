@@ -16,7 +16,7 @@ import type { AppSettingKey, AppSettings } from '@/lib/app-settings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from '@/stores/useToastStore';
 
-type Provider = { id: string; configured: boolean; storedInVault: boolean };
+type Provider = { id: string; configured: boolean; source: 'database' | 'vault' | 'environment' };
 type SettingsData = { settings: AppSettings; reportProviders: Provider[] };
 type Change = {
   [Key in AppSettingKey]: { key: Key; value: AppSettings[Key]; confirmSessionReset?: boolean };
@@ -42,8 +42,9 @@ function ReportGenerationForm({ value, providers, busy, canManageCredentials }: 
   const [enabled, setEnabled] = useState(value.enabled);
   const [apiKey, setApiKey] = useState('');
   const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
   const client = useQueryClient();
-  const disabled = busy || saving;
+  const disabled = busy || saving || checking;
   const normalizedProvider = normalizeReportProvider(providerId);
   const provider = providers.find(({ id }) => id === normalizedProvider);
   const invalidProvider = Boolean(providerId.trim()) && !normalizedProvider;
@@ -53,6 +54,27 @@ function ReportGenerationForm({ value, providers, busy, canManageCredentials }: 
   const configured = Boolean(provider?.configured);
   const keyMatchesProvider = !newKey || canUseNewKey;
   const canEnable = (configured || (canUseNewKey && Boolean(newKey))) && Boolean(normalizedModel);
+
+  async function checkConnection() {
+    if (!canManageCredentials || disabled || !canEnable || !keyMatchesProvider) return;
+    setChecking(true);
+    try {
+      await readResponse(await fetch(endpoint + '/test-ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: normalizedProvider,
+          model: normalizedModel,
+          ...(newKey ? { apiKey: newKey } : {}),
+        }),
+      }));
+      toast.success('Koneksi AI berhasil. Model bisa membuat draf contoh.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Koneksi AI gagal.');
+    } finally {
+      setChecking(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -104,12 +126,13 @@ function ReportGenerationForm({ value, providers, busy, canManageCredentials }: 
           <div className="space-y-1">
             <Label htmlFor="report-api-key">API Key</Label>
             <Input id="report-api-key" type="password" autoComplete="new-password"
-              placeholder={provider?.storedInVault ? 'Kosongkan untuk tetap memakai key tersimpan' : 'Masukkan API key'}
+              placeholder={provider?.configured ? 'Kosongkan untuk tetap memakai key tersimpan' : 'Masukkan API key'}
               isClearable={false} maxLength={1024} disabled={disabled} value={apiKey}
               onChange={(event) => setApiKey(event.target.value)} />
             <p className="text-sm text-slate-600">
-              {provider?.storedInVault ? 'API key tersimpan di Vault.' : provider?.configured
-                ? 'Saat ini memakai API key dari environment server.' : 'API key belum tersimpan.'}
+              {provider?.source === 'database' && !provider.configured
+                ? 'API key tersimpan tetapi tidak bisa dibuka. Periksa kunci enkripsi server.'
+                : provider?.configured ? 'API key sudah dikonfigurasi.' : 'API key belum tersimpan.'}
             </p>
           </div>
         )}
@@ -119,9 +142,17 @@ function ReportGenerationForm({ value, providers, busy, canManageCredentials }: 
         {(invalidProvider || !keyMatchesProvider) && (
           <p className="text-sm text-amber-700">Isi nama provider atau base URL HTTPS yang valid.</p>
         )}
-        <Button type="submit" disabled={disabled || invalidProvider || !keyMatchesProvider || (enabled && !canEnable)}>
-          {saving ? 'Menyimpan…' : 'Simpan pengaturan AI'}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={disabled || invalidProvider || !keyMatchesProvider || (enabled && !canEnable)}>
+            {saving ? 'Menyimpan…' : 'Simpan pengaturan AI'}
+          </Button>
+          {canManageCredentials && (
+            <Button type="button" variant="outline" onClick={checkConnection}
+              disabled={disabled || !canEnable || !keyMatchesProvider}>
+              {checking ? 'Mengecek koneksi…' : 'Cek koneksi AI'}
+            </Button>
+          )}
+        </div>
       </form>
     </Card>
   );
@@ -238,7 +269,7 @@ export default function AppSettingsPage() {
             </div>
             <p className="mt-3 text-sm text-slate-600">
               {automaticDelivery
-                ? 'Laporan yang lolos pemeriksaan akan dikirim otomatis setelah alur pengiriman tersedia.'
+                ? 'Laporan yang lolos pemeriksaan dikirim otomatis untuk evaluasi yang baru disetujui.'
                 : 'Laporan menunggu tinjauan sebelum dikirim ke WhatsApp.'}
             </p>
           </Card>
