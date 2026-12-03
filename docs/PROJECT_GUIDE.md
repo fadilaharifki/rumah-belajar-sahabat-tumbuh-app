@@ -30,7 +30,9 @@ Pemeriksaan sesi membaca `auth.session_version` dari `app_settings`. Di Vercel p
 
 ## Pengaturan aplikasi
 
-[Migrasi `38`](../supabase/migrations/38_create_app_settings.sql) menyiapkan tabel `app_settings` dengan satu baris per key. Backend memakai [`getAppSetting`](../src/lib/app-settings.ts) untuk membaca dan memvalidasi nilai JSON lewat koneksi Drizzle. Nilai bawaan mematikan pembuatan draf AI dan menetapkan masa berlaku tautan laporan baru selama tujuh hari, dan menyimpan `auth.session_version` dengan nilai awal `"1.0.0"`. Terapkan migrasi ini sebelum menjalankan versi aplikasi yang membaca setting sesi. Kredensial tetap di environment server. Panel pengaturan admin masuk tahap tersendiri.
+[Migrasi `38`](../supabase/migrations/38_create_app_settings.sql) menyiapkan tabel `app_settings` dengan satu baris per key. Backend memakai [`getAppSetting`](../src/lib/app-settings.ts) untuk membaca dan memvalidasi nilai JSON lewat koneksi Drizzle. Nilai bawaan mematikan pembuatan draf AI dan menetapkan masa berlaku tautan laporan baru selama tujuh hari, dan menyimpan `auth.session_version` dengan nilai awal `"1.0.0"`. Terapkan migrasi ini sebelum menjalankan versi aplikasi yang membaca setting sesi. Kredensial tetap di environment server.
+
+Menu **Setting → Pengaturan Aplikasi** memerlukan izin `settings:manage` dari migrasi `44`. API membaca pengaturan lewat `GET /api/settings/app` dan menyimpan satu nilai tervalidasi lewat `PATCH /api/settings/app/[key]`. Setiap perubahan mencatat profil pengubah. Versi sesi hanya dapat dinaikkan dengan konfirmasi. Provider dan model AI diisi sebagai teks. Pengaktifan memerlukan provider yang dikonfigurasi. Migrasi `46` menambahkan penyimpanan API key per provider di Supabase Vault dan izin `settings:manage_ai_credentials`. Panel hanya membaca status konfigurasi. `OPENAI_API_KEY` di env tetap menjadi alternatif. Migrasi `45` menambahkan `reports.delivery` dengan nilai awal `{"mode":"manual"}`. Panel menyimpan pilihan Manual atau Otomatis. Pembuatan draf dan pengiriman laporan dikerjakan pada task berikutnya.
 
 ## Daftar Data Pengguna
 
