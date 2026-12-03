@@ -42,3 +42,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local Chromium profile and WhatsApp Web cache
+.wwebjs_auth/
+.wwebjs_cache/

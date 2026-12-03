@@ -69,6 +69,10 @@ export const ALL_CRUD_PERMISSIONS: PermissionItem[] = [
   { key: 'payroll:read', label: 'Read (Melihat Rekap Payroll)', group: 'Penggajian & Keuangan' },
   { key: 'payroll:export', label: 'Export (Export Laporan PDF)', group: 'Penggajian & Keuangan' },
 
+  { key: 'settings:manage_ai_credentials', label: 'Ganti API Key AI', group: 'Pengaturan Aplikasi' },
+  { key: 'settings:manage', label: 'Kelola Pengaturan Aplikasi', group: 'Pengaturan Aplikasi' },
+  { key: 'whatsapp:manage', label: 'Kelola WhatsApp', group: 'WhatsApp' },
+
   // Roles & RBAC Management
   { key: 'roles:manage', label: 'Manage (Atur Role & Ability)', group: 'Manajemen Peran (RBAC)' }
 ];

@@ -56,18 +56,17 @@ Saat ini form evaluasi belum mendukung lampiran foto. Fitur ini menambahkan pili
 - AI menerima bagian evaluasi yang relevan dengan identitas seminimal mungkin. Aplikasi menambahkan nama, tanggal, jumlah sesi hasil perhitungan, foto, dan tautan sesuai kebutuhan. Nomor wali, foto, serta token akses laporan tidak dikirim ke AI.
 - AI hanya memakai fakta dari catatan guru. Jika informasinya kurang, ringkas yang tersedia. Penyusunan ulang atas permintaan staf tidak menimpa draf yang sudah diedit tanpa konfirmasi. Jika AI gagal, preview tetap bisa dipakai untuk menulis dan mengirim pesan manual.
 
-## Integrasi pengiriman WAHA
+## Integrasi pengiriman WhatsApp
 
-- Backend memakai `WAHA_BASE_URL`, `WAHA_SESSION`, dan `WAHA_API_KEY`. Uji terlebih dahulu sesi nomor operasional ke nomor internal.
-- Tanpa foto, kirim ringkasan dan tautan lewat `POST /api/sendText`. Dengan foto, kirim satu foto lewat `POST /api/sendImage` dengan ringkasan dan tautan di caption. Foto tambahan ditampilkan di laporan web. [Dokumentasi pengiriman WAHA](https://waha.devlike.pro/docs/how-to/send-messages/)
-- Simpan ID pesan dari WAHA. Webhook terverifikasi `message.ack` memperbarui status yang tersedia, seperti diterima server, sampai ke perangkat, terbaca, atau gagal. Tampilkan status sesuai konfirmasi yang diterima. [Dokumentasi event WAHA](https://waha.devlike.pro/docs/how-to/events/#messageack)
-- Cegah klik ganda dan pengiriman berulang untuk versi laporan dan tujuan yang sama. Jika respons WAHA timeout dan hasilnya belum jelas, tandai **Status belum diketahui**. Periksa status sebelum menawarkan pengiriman ulang. Bila sesi WAHA putus, simpan draf dan tampilkan alasan ke staf. [Dokumentasi sesi WAHA](https://waha.devlike.pro/docs/how-to/sessions/)
+- Backend memanggil WAHA dengan `WAHA_BASE_URL`, `WAHA_SESSION`, dan `WAHA_API_KEY`. Admin menautkan nomor pengirim dari **Setting → WhatsApp**. Mulai uji dengan nomor internal.
+- Kirim ringkasan dan tautan lewat `POST /api/sendText`. Untuk foto, pakai `POST /api/sendImage` dengan ringkasan dan tautan di caption. Foto tambahan ditampilkan di laporan web. [Dokumentasi pengiriman WAHA](https://waha.devlike.pro/docs/how-to/send-messages/)
+- Simpan ID pesan dan cocokkan webhook `message.ack` dari WAHA untuk memperbarui status pengiriman. Cegah pengiriman ganda untuk versi dan tujuan yang sama. Jika hasil kirim belum jelas setelah timeout, catat **Status belum diketahui** dan cek sebelum mengirim ulang.
 
 ## Akses web tanpa login dan foto
 
 - Tautan unik mengarah ke satu versi laporan untuk satu siswa. Pakai token acak, simpan hash token di server, dan sediakan masa berlaku serta pencabutan akses. Tautan yang diteruskan bisa dipakai penerima lain selama masih aktif. OTP dapat ditambahkan bila perlu verifikasi identitas wali.
 - Halaman dirancang untuk HP. Tampilkan periode atau tanggal sesi, laporan yang siap dibagikan, dan foto yang diizinkan. Catatan internal, nomor kontak, dan data siswa lain tetap di area staf. Halaman laporan tidak diindeks dan tidak dicache secara publik.
-- Foto disimpan privat. Akses foto mengikuti otorisasi tautan laporan. Pengirim memilih foto yang telah diizinkan untuk dibagikan, termasuk bila foto memuat siswa lain. Untuk pengiriman ke WAHA, gunakan Base64 atau URL media berumur pendek. Uji pengiriman WebP sebagai foto chat pada sesi WAHA yang dipakai. Jika perlu JPEG untuk pengiriman, konversi sementara saat kirim tanpa menyimpan salinan tambahan di Storage.
+- Foto disimpan privat. Akses foto mengikuti otorisasi tautan laporan. Pengirim memilih foto yang telah diizinkan untuk dibagikan, termasuk bila foto memuat siswa lain. Backend mengirim media ke WAHA sebagai Base64. Uji pengiriman WebP sebagai foto di chat. Jika perlu JPEG untuk pengiriman, konversi sementara saat kirim tanpa menyimpan salinan tambahan di Storage.
 
 ## Rancangan data MVP
 
@@ -105,7 +104,7 @@ Kombinasi `session_log_id` dan `version` unik untuk laporan per pertemuan. Kombi
 
 ### `learning_report_deliveries`
 
-Satu baris mencatat satu percobaan kirim melalui WAHA. Percobaan ulang yang diizinkan dicatat sebagai baris baru.
+Satu baris mencatat satu percobaan kirim melalui WhatsApp. Percobaan ulang yang diizinkan dicatat sebagai baris baru.
 
 | Kolom | Tipe PostgreSQL | Kegunaan |
 | --- | --- | --- |
@@ -115,15 +114,15 @@ Satu baris mencatat satu percobaan kirim melalui WAHA. Percobaan ulang yang diiz
 | `recipient_phone` | `text` | Salinan nomor tujuan yang dinormalisasi saat kirim, untuk audit setelah profil wali berubah. |
 | `message_text` | `text` | Salinan teks atau caption yang dikirim, dengan token tautan disamarkan dalam catatan. |
 | `photo_path` | `text`, opsional | Foto yang dikirim di WA. Kosong untuk pesan teks. |
-| `waha_session` | `text` | Nama sesi WAHA yang dipakai. |
-| `waha_message_id` | `text`, opsional | ID pesan dari WAHA untuk mencocokkan webhook. Unik bersama `waha_session` saat terisi. |
+| `sender_session` | `text` | Nama sesi WhatsApp yang dipakai. |
+| `provider_message_id` | `text`, opsional | ID pesan WhatsApp untuk mencocokkan event status. Unik bersama `sender_session` saat terisi. |
 | `status` | `text` | `queued`, `sending`, `sent`, `delivered`, `read`, `failed`, atau `unknown`. |
 | `error_code`, `error_message` | `text`, opsional | Kode dan ringkasan kegagalan yang aman ditampilkan ke staf. |
 | `requested_by` | `uuid`, FK ke `users.id` | Akun yang menekan tombol kirim. |
 | `sent_at`, `delivered_at`, `read_at` | `timestamptz`, opsional | Waktu per tahap sesuai konfirmasi yang tersedia. |
 | `created_at`, `updated_at` | `timestamptz` | Waktu antre dan pembaruan terakhir. |
 
-Server mengunci proses pengiriman per versi laporan dan wali sebelum memanggil WAHA. Percobaan baru diperbolehkan setelah kegagalan terkonfirmasi. Status `unknown` harus diperiksa karena pesan mungkin sudah sampai. Webhook berulang diproses tanpa membuat pengiriman baru atau menurunkan status yang sudah dikonfirmasi.
+Server mengunci proses pengiriman per versi laporan dan wali sebelum memanggil WAHA. Percobaan baru diperbolehkan setelah kegagalan terkonfirmasi. Status `unknown` harus diperiksa karena pesan mungkin sudah sampai. Event status berulang diproses tanpa membuat pengiriman baru atau menurunkan status yang sudah dikonfirmasi.
 
 **Keputusan yang masih terbuka** — Persetujuan menerima WA dan izin berbagi foto harus dapat diverifikasi. Lokasi pencatatannya akan ditentukan setelah alur persetujuan wali disepakati. Dua tabel di atas mencakup laporan dan pengiriman. Tabel tautan terpisah baru diperlukan jika satu versi laporan perlu beberapa tautan aktif, misalnya satu tautan per wali.
 
@@ -144,7 +143,7 @@ Satu baris per pengaturan aplikasi. Backend membaca pengaturan berdasarkan `key`
 | `reports.parent_link` | `{"expiry_days": 7}` | Masa berlaku tautan baru. Nilai harus bilangan bulat positif. Perubahan tidak mengubah tanggal kedaluwarsa tautan yang sudah diterbitkan. |
 | `auth.session_version` | `"1.0.0"` | Versi sesi manual dalam format `major.minor.patch`. Versi ini dan ID deploy masing-masing bisa memicu login ulang. |
 
-Perubahan hanya tersedia untuk admin yang berwenang. Backend menerima key yang terdaftar dan menolak bentuk `value` yang tidak valid. Jika AI dinonaktifkan, draf manual tetap bisa dipakai. Kredensial seperti `AI_API_KEY`, `WAHA_API_KEY`, dan kunci penandatangan sesi tetap di environment server. Panel pengaturan admin dapat ditambahkan kemudian. Logout otomatis per deploy tetap memakai ID deploy.
+Perubahan hanya tersedia untuk admin yang berwenang. Backend menerima key yang terdaftar dan menolak bentuk `value` yang tidak valid. Jika AI dinonaktifkan, draf manual tetap bisa dipakai. Kredensial seperti `AI_API_KEY`, `WAHA_API_KEY`, dan kunci penandatangan sesi tetap di environment server. Admin dengan izin `settings:manage` dapat mengubah ketiga pengaturan ini melalui menu Pengaturan Aplikasi. Logout otomatis per deploy tetap memakai ID deploy.
 
 ## Tahapan rilis
 
@@ -160,7 +159,7 @@ Perubahan hanya tersedia untuk admin yang berwenang. Backend menerima key yang t
 - Pada sesi kelompok, preview dan pengiriman hanya memuat evaluasi serta foto yang diizinkan untuk laporan siswa yang dipilih.
 - Staf bisa mengedit draf, memilih pengiriman dengan atau tanpa foto, dan tetap menulis manual jika AI gagal.
 - Orang tua bisa membuka laporan dari HP tanpa login. Tautan kedaluwarsa atau dicabut tidak membuka laporan maupun foto.
-- Klik kirim berulang tidak menggandakan pesan. Status dari webhook dapat dicocokkan ke ID pesan WAHA.
+- Klik kirim berulang tidak menggandakan pesan. Event status dapat dicocokkan ke ID pesan WhatsApp.
 - Rekap bulanan hanya mengambil jurnal yang disetujui untuk siswa dan bulan yang dipilih. Jumlah sesi cocok dengan data aplikasi.
 
 ## Keputusan untuk review
