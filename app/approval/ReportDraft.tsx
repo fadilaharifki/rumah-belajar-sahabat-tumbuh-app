@@ -11,14 +11,13 @@ type Draft = {
   id: string; state: string; draft_error: string | null; final_text: string | null;
   ai_draft_text: string | null; updated_at: string; parent_id: string | null;
   parent_name: string | null; parent_phone: string | null;
-  recipient_confirmed: boolean; can_confirm_recipient: boolean; delivery_mode: string;
+  recipient_phone_valid: boolean; delivery_mode: string;
   deliveries: { id: string; status: string; error_code: string | null; created_at: string }[];
 };
 type Change =
   | { action: 'edit'; text: string }
   | { action: 'generate'; confirmOverwrite: boolean }
-  | { action: 'send'; confirmSend: true }
-  | { action: 'consent'; confirmed: boolean };
+  | { action: 'send'; confirmSend: true };
 const deliveryLabels: Record<string, string> = {
   queued: 'Menunggu kirim', sending: 'Mengirim', sent: 'Diterima WAHA', delivered: 'Sampai ke perangkat',
   read: 'Dibaca', failed: 'Gagal', unknown: 'Status kirim belum diketahui',
@@ -49,10 +48,10 @@ async function data<T>(response: Response): Promise<T> {
 
 function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: Change) => void; busy: boolean }) {
   const [text, setText] = useState(draft.final_text ?? '');
-  const [confirm, setConfirm] = useState<'generate' | 'send' | 'consent' | 'revoke' | null>(null);
+  const [confirm, setConfirm] = useState<'generate' | 'send' | null>(null);
   const latest = draft.deliveries[0];
   const sentOrPending = draft.deliveries.some(({ status }) => status !== 'failed');
-  const canSend = draft.state === 'ready' && Boolean(draft.final_text) && draft.recipient_confirmed && !sentOrPending;
+  const canSend = draft.state === 'ready' && Boolean(draft.final_text) && draft.recipient_phone_valid && !sentOrPending;
   const generating = draft.state === 'queued' || draft.state === 'running';
   const changed = text.trim() !== (draft.final_text ?? '');
   const requiresConfirm = changed || Boolean(draft.final_text && draft.final_text !== draft.ai_draft_text);
@@ -62,18 +61,9 @@ function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: C
       <p role="status" className="text-sm font-semibold">{labels[draft.state] ?? draft.state}</p>
       <p className="text-xs text-slate-600">
         {draft.parent_name && draft.parent_phone
-          ? `Tujuan WA: ${draft.parent_name} · ${draft.parent_phone}`
+          ? `Tujuan WA: ${draft.parent_name} · ${draft.parent_phone}${draft.recipient_phone_valid ? '' : ' (nomor tidak valid)'}`
           : 'Nomor wali belum tersedia.'}
       </p>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        <span>{draft.recipient_confirmed ? 'Nomor dan persetujuan wali terkonfirmasi' : 'Nomor atau persetujuan wali belum dikonfirmasi'}</span>
-        {draft.can_confirm_recipient && draft.parent_phone && (
-          <Button size="sm" variant="ghost" disabled={busy}
-            onClick={() => setConfirm(draft.recipient_confirmed ? 'revoke' : 'consent')}>
-            {draft.recipient_confirmed ? 'Cabut persetujuan' : 'Konfirmasi penerima'}
-          </Button>
-        )}
-      </div>
       {draft.delivery_mode === 'automatic' && !sentOrPending && draft.state === 'ready' && !latest && (
         <p className="text-xs text-slate-600">Draf tetap bisa ditinjau dan dikirim manual jika belum memenuhi syarat kirim otomatis.</p>
       )}
@@ -112,16 +102,13 @@ function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: C
           <p className="text-sm">
             {confirm === 'generate' && 'Jika AI berhasil, hasil baru akan mengganti teks draf saat ini.'}
             {confirm === 'send' && `Kirim teks yang tersimpan ke ${draft.parent_name} (${draft.parent_phone})?`}
-            {confirm === 'consent' && `Konfirmasi bahwa kamu sudah memverifikasi nomor ${draft.parent_phone} dan wali setuju menerima laporan belajar melalui WhatsApp.`}
-            {confirm === 'revoke' && 'Cabut persetujuan menerima laporan WhatsApp untuk nomor ini?'}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setConfirm(null)}>Batal</Button>
             <Button size="sm" disabled={busy} onClick={() => {
               setConfirm(null);
               if (confirm === 'send') submit({ action: 'send', confirmSend: true });
-              else if (confirm === 'generate') submit({ action: 'generate', confirmOverwrite: true });
-              else submit({ action: 'consent', confirmed: confirm === 'consent' });
+              else submit({ action: 'generate', confirmOverwrite: true });
             }}>Konfirmasi</Button>
           </div>
         </div>
@@ -178,7 +165,7 @@ export function ReportDraft({ journalId }: { journalId: string }) {
       {draft?.deliveries.length ? (
         <Button size="sm" variant="ghost" disabled={query.isFetching} onClick={() => query.refetch()}>Cek status kirim</Button>
       ) : null}
-      {draft && <DraftEditor key={JSON.stringify([draft.id, draft.updated_at, draft.parent_id, draft.parent_phone, draft.recipient_confirmed, draft.deliveries[0]?.status])}
+      {draft && <DraftEditor key={JSON.stringify([draft.id, draft.updated_at, draft.parent_id, draft.parent_phone, draft.recipient_phone_valid, draft.deliveries[0]?.status])}
         draft={draft} busy={change.isPending} submit={(input) => change.mutate({ draft, input })} />}
     </section>
   );

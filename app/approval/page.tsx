@@ -49,15 +49,21 @@ import { Select } from '@/components/atoms/Select';
 import { Modal } from '@/components/atoms/Modal';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
+import { RichTextEditor } from '@/components/molecules/RichTextEditor';
 import { format } from 'date-fns';
 import { formatRupiah } from '@/utils/formatters';
 import { id as localeID } from 'date-fns/locale';
 
-function formatRichContent(text?: string): string {
-  if (!text) return '-';
-  const hasHtml = /<[a-z][\s\S]*>/i.test(text);
-  if (hasHtml) return text;
-  return text.replace(/\n/g, '<br />');
+function JournalContent({ text, fallback }: { text?: string; fallback: string }) {
+  if (text && /<[a-z][\s\S]*>/i.test(text)) {
+    return <RichTextEditor value={text} readOnly minHeight="0" />;
+  }
+
+  return (
+    <p className="whitespace-pre-wrap text-xs text-slate-700 leading-relaxed bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+      {text || fallback}
+    </p>
+  );
 }
 
 function approvalHonorLabel(item: ApprovalItem) {
@@ -1171,10 +1177,7 @@ export default function ApprovalEvaluasiPage() {
                     <FileText className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Materi & Aktivitas Pembelajaran (Pertemuan Ke-{detailModalItem.session_log.session_number}):</span>
                   </h4>
-                  <div
-                    className="text-xs text-slate-700 leading-relaxed bg-slate-50/60 p-3 rounded-xl border border-slate-100"
-                    dangerouslySetInnerHTML={{ __html: formatRichContent(detailModalItem.session_log.activities) }}
-                  />
+                  <JournalContent text={detailModalItem.session_log.activities} fallback="-" />
                 </div>
 
                 <div className="p-3.5 bg-white rounded-2xl border border-slate-200 space-y-1.5">
@@ -1182,9 +1185,7 @@ export default function ApprovalEvaluasiPage() {
                     <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
                     <span>Catatan Perkembangan Siswa:</span>
                   </h4>
-                  <p className="text-xs text-slate-700 leading-relaxed bg-slate-50/60 p-3 rounded-xl border border-slate-100 italic">
-                    {detailModalItem.session_log.notes || 'Tidak ada catatan tambahan.'}
-                  </p>
+                  <JournalContent text={detailModalItem.session_log.notes} fallback="Tidak ada catatan tambahan." />
                 </div>
 
                 {detailModalItem.session_log.photo_url && (

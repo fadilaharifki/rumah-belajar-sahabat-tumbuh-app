@@ -34,13 +34,12 @@ export async function reserveReportDelivery(tx: Tx, draft: DeliveryTarget, actor
       join public.learning_sessions j on j.id = r.session_log_id
       join public.students s on s.id = r.student_id
       join public.parents p on p.id = s.parent_id
-      join public.learning_report_whatsapp_consents c on c.parent_id = p.id
     where r.id = ${draft.id} and r.status = 'draft' and r.draft_state = 'ready'
       and j.approval_status = 'Valid' and r.source_fingerprint = public.learning_report_source(j)
-      and p.id = ${draft.parent_id} and p.phone = ${draft.parent_phone} and c.phone = ${phone}
+      and p.id = ${draft.parent_id} and p.phone = ${draft.parent_phone}
       and r.final_text = ${draft.final_text}
       ${automatic ? sql`and r.auto_eligible and r.delivery_mode = 'automatic'
-        and r.auto_parent_id = p.id and r.auto_parent_phone = p.phone and c.confirmed_at <= r.created_at
+        and r.auto_parent_id = p.id and r.auto_parent_phone = p.phone
         and exists(select 1 from public.app_settings a where a.key = 'reports.delivery'
           and a.value->>'mode' = 'automatic' and a.updated_at = r.delivery_mode_revision)
         and not exists(select 1 from public.learning_report_deliveries prior where prior.report_id = r.id)` : sql.empty()}
@@ -104,16 +103,15 @@ export async function dispatchReportDelivery(attemptId: string, automatic: boole
   const [attempt] = await db.execute<{ phone: string; text: string }>(sql`
     update public.learning_report_deliveries d set status = 'sending'
     from public.learning_reports r, public.learning_sessions j, public.students s,
-      public.parents p, public.learning_report_whatsapp_consents c
+      public.parents p
     where d.id = ${attemptId} and d.status = 'queued' and d.sender_session = ${config.session}
       and r.id = d.report_id and j.id = r.session_log_id and j.approval_status = 'Valid'
       and r.source_fingerprint = public.learning_report_source(j) and r.status = 'draft'
       and r.draft_state = 'ready' and r.final_text = d.message_text
       and s.id = r.student_id and p.id = s.parent_id and p.id = d.parent_id
-      and c.parent_id = p.id and c.phone = d.recipient_phone
       and (case when btrim(p.phone) like '0%' then '62' || substring(regexp_replace(p.phone, '[^0-9]', '', 'g') from 2)
           else regexp_replace(p.phone, '[^0-9]', '', 'g') end) = d.recipient_phone
-      ${automatic ? sql`and r.auto_eligible and r.auto_parent_id = p.id and r.auto_parent_phone = p.phone and c.confirmed_at <= r.created_at
+      ${automatic ? sql`and r.auto_eligible and r.auto_parent_id = p.id and r.auto_parent_phone = p.phone
         and exists(select 1 from public.app_settings a where a.key = 'reports.delivery'
           and a.value->>'mode' = 'automatic' and a.updated_at = r.delivery_mode_revision)` : sql.empty()}
     returning d.recipient_phone as phone, d.message_text as text
@@ -189,9 +187,10 @@ export async function recoverAutomaticReportDeliveries() {
     select r.id from public.learning_reports r
     join public.app_settings a on a.key = 'reports.delivery' and a.updated_at = r.delivery_mode_revision
     join public.students s on s.id = r.student_id
-    join public.learning_report_whatsapp_consents c on c.parent_id = s.parent_id and c.confirmed_at <= r.created_at
+    join public.parents p on p.id = s.parent_id
     where r.delivery_mode = 'automatic' and r.auto_eligible and r.draft_state = 'ready' and r.status = 'draft'
       and a.value ->> 'mode' = 'automatic'
+      and r.auto_parent_id = p.id and r.auto_parent_phone = p.phone
       and not exists(select 1 from public.learning_report_deliveries d where d.report_id = r.id)
     order by r.created_at limit 12
   `);

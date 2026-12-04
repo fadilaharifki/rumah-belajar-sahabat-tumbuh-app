@@ -14,7 +14,7 @@ type Draft = {
   id: string; state: string; draft_error: string | null; final_text: string | null;
   ai_draft_text: string | null; updated_at: string; parent_id: string | null;
   parent_name: string | null; parent_phone: string | null;
-  consent_phone: string | null; can_confirm_recipient: boolean; actor_id: string;
+  actor_id: string;
   deliveries: { id: string; status: string; error_code: string | null; created_at: string }[];
   delivery_mode: string;
 
@@ -40,9 +40,7 @@ async function withDraft(context: Context, action: (draft: Draft, tx: Tx) => Pro
     const [draft] = await tx.execute<Draft>(sql`
       select r.id, r.draft_state as state, r.draft_error, r.final_text, r.ai_draft_text,
         r.updated_at::text, p.id as parent_id, p.name as parent_name, p.phone as parent_phone,
-        r.delivery_mode, c.phone as consent_phone, u.id as actor_id,
-        (u.category = 'Pemilik' or u.role_id = '11111111-1111-1111-1111-000000000001'
-          or exists (select 1 from public.role_permissions rp where rp.role_id = u.role_id and rp.permission_key = 'parents:update')) as can_confirm_recipient,
+        r.delivery_mode, u.id as actor_id,
         coalesce((select jsonb_agg(to_jsonb(history) order by history.created_at desc) from (
           select d.id, d.created_at,
             case when d.status = 'sending' and d.updated_at < now() - interval '2 minutes' then 'unconfirmed' else d.error_code end as error_code,
@@ -52,7 +50,6 @@ async function withDraft(context: Context, action: (draft: Draft, tx: Tx) => Pro
         ) history), '[]'::jsonb) as deliveries
       from public.learning_reports r join public.learning_sessions j on j.id = r.session_log_id
       join public.students s on s.id = j.student_id left join public.parents p on p.id = s.parent_id
-      left join public.learning_report_whatsapp_consents c on c.parent_id = p.id
       join public.users u on u.auth_user_id = ${userId} and u.status = 'Aktif'
       where j.id = ${id} and j.approval_status = 'Valid' and r.status = 'draft'
         and r.draft_state <> 'stale' and r.source_fingerprint = public.learning_report_source(j)
@@ -73,13 +70,12 @@ export function GET(_request: Request, context: Context) {
       const { id } = await context.params;
       after(() => runReportDraftsSafely(id));
     }
-    const phone = normalizeReportPhone(draft.parent_phone);
     return apiSuccess({
       id: draft.id, state: draft.state, draft_error: draft.draft_error, final_text: draft.final_text,
       ai_draft_text: draft.ai_draft_text, updated_at: draft.updated_at, parent_id: draft.parent_id,
       parent_name: draft.parent_name, parent_phone: draft.parent_phone, delivery_mode: draft.delivery_mode,
-      deliveries: draft.deliveries, can_confirm_recipient: draft.can_confirm_recipient,
-      recipient_confirmed: Boolean(phone && phone === draft.consent_phone),
+      deliveries: draft.deliveries,
+      recipient_phone_valid: Boolean(normalizeReportPhone(draft.parent_phone)),
     });
   });
 }
@@ -90,7 +86,7 @@ export async function PATCH(request: Request, context: Context) {
     return apiError('VALIDATION_ERROR', 'Send a same-origin JSON request.');
   }
   const input = await request.json().catch(() => null);
-  if (!input || !['edit', 'generate', 'send', 'consent'].includes(input.action)) return apiError('VALIDATION_ERROR', 'Invalid draft action.');
+  if (!input || !['edit', 'generate', 'send'].includes(input.action)) return apiError('VALIDATION_ERROR', 'Invalid draft action.');
 
   let dispatchId: string | null = null;
   const response = await withDraft(context, async (draft, tx) => {
@@ -99,30 +95,12 @@ export async function PATCH(request: Request, context: Context) {
       return apiError('CONFLICT', 'The draft or recipient changed. Review the latest details.');
     }
     const phone = normalizeReportPhone(draft.parent_phone);
-    if (input.action === 'consent') {
-      if (!draft.can_confirm_recipient) return apiError('FORBIDDEN', 'You cannot confirm WhatsApp consent.');
-      if (!draft.parent_id || typeof input.confirmed !== 'boolean') {
-        return apiError('VALIDATION_ERROR', 'Select a recipient and a consent action.');
-      }
-      if (input.confirmed) {
-        if (!phone) return apiError('VALIDATION_ERROR', 'The recipient phone is invalid.');
-        const [parent] = await tx.execute(sql`select id from public.parents
-          where id = ${draft.parent_id} and phone = ${draft.parent_phone} for share`);
-        if (!parent) return apiError('CONFLICT', 'The recipient phone changed. Review the latest details.');
-        await tx.execute(sql`insert into public.learning_report_whatsapp_consents(parent_id, phone, confirmed_by)
-          values (${draft.parent_id}, ${phone}, ${draft.actor_id})
-          on conflict (parent_id) do update set phone = excluded.phone, confirmed_at = now(), confirmed_by = excluded.confirmed_by`);
-      } else {
-        await tx.execute(sql`delete from public.learning_report_whatsapp_consents where parent_id = ${draft.parent_id}`);
-      }
-      return apiSuccess(null);
-    }
     if (draft.deliveries.some(({ status }) => status !== 'failed')) {
       return apiError('CONFLICT', 'This report already has an active or completed delivery.');
     }
     if (input.action === 'send') {
-      if (input.confirmSend !== true || !phone || phone !== draft.consent_phone) {
-        return apiError('VALIDATION_ERROR', 'Confirm sending to a verified guardian who has opted in.');
+      if (input.confirmSend !== true || !phone) {
+        return apiError('VALIDATION_ERROR', 'Confirm sending to a guardian with a valid WhatsApp number.');
       }
       dispatchId = await reserveReportDelivery(tx, draft, draft.actor_id);
       return dispatchId ? apiSuccess(null, { status: 202 })
