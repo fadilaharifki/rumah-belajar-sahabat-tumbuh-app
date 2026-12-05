@@ -406,6 +406,10 @@ export async function GET(request: Request) {
           teacherMap.get(meeting.teacher_id)?.supervisor_id === supervisorIdFilter))
       .map((meeting) => {
         const evaluations = evaluationsByMeeting.get(meeting.id) ?? [];
+        const latestEvaluationCreatedAt = evaluations.reduce((latest, item) => {
+          const createdAt = Date.parse(item.session_log?.created_at ?? item.created_at);
+          return Number.isFinite(createdAt) ? Math.max(latest, createdAt) : latest;
+        }, -Infinity);
         const status = meeting.approved_at ? 'Valid'
           : evaluations.some((item) => item.status === 'PendingApproval') ? 'PendingApproval'
           : evaluations.some((item) => item.status === 'NeedRevision') ? 'NeedRevision'
@@ -415,6 +419,9 @@ export async function GET(request: Request) {
           kind: 'group_meeting' as const,
           id: meeting.id,
           date: meeting.meeting_date,
+          created_at: Number.isFinite(latestEvaluationCreatedAt)
+            ? new Date(latestEvaluationCreatedAt).toISOString()
+            : meeting.meeting_date,
           check_in: meeting.start_time,
           title: meeting.title,
           honor_amount: meeting.honor_amount,
@@ -432,7 +439,12 @@ export async function GET(request: Request) {
       });
 
     const combinedItems = [...allItems.filter((item) => !item.group_meeting_id), ...standaloneItems, ...groupItems]
-      .sort((a, b) => b.date.localeCompare(a.date));
+      .sort((a, b) => {
+        const createdAt = (item: typeof a) => Date.parse(
+          ('session_log' in item ? item.session_log?.created_at : undefined) ?? item.created_at ?? item.date,
+        );
+        return createdAt(b) - createdAt(a) || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
+      });
     // 8. Calculate status statistics
     const pendingCount = combinedItems.filter((i) => i.status === 'PendingApproval').length;
     const revisionCount = combinedItems.filter((i) => i.status === 'NeedRevision').length;

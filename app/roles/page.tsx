@@ -105,7 +105,7 @@ export const PERMISSION_GROUPS = [
       { key: 'payroll:export', label: 'Export Laporan PDF (Export)' }
     ]
   },
-  ...['Pengaturan Aplikasi', 'WhatsApp'].map((name) => ({
+  ...['Pengiriman Laporan', 'Pengaturan Aplikasi', 'WhatsApp'].map((name) => ({
     name,
     items: ALL_CRUD_PERMISSIONS.filter((permission) => permission.group === name),
   })),

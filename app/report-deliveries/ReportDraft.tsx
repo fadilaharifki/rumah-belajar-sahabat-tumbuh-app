@@ -11,18 +11,18 @@ type Draft = {
   id: string; state: string; draft_error: string | null; final_text: string | null;
   ai_draft_text: string | null; updated_at: string; parent_id: string | null;
   parent_name: string | null; parent_phone: string | null;
-  recipient_phone_valid: boolean; delivery_mode: string;
+  can_manage: boolean; can_send: boolean; recipient_phone_valid: boolean; delivery_mode: string;
   deliveries: { id: string; status: string; error_code: string | null; created_at: string }[];
 };
 type Change =
   | { action: 'edit'; text: string }
   | { action: 'generate'; confirmOverwrite: boolean }
   | { action: 'send'; confirmSend: true };
-const deliveryLabels: Record<string, string> = {
+export const deliveryLabels: Record<string, string> = {
   queued: 'Menunggu kirim', sending: 'Mengirim', sent: 'Diterima WAHA', delivered: 'Sampai ke perangkat',
   read: 'Dibaca', failed: 'Gagal', unknown: 'Status kirim belum diketahui',
 };
-const deliveryErrors: Record<string, string> = {
+export const deliveryErrors: Record<string, string> = {
   waha_rejected: 'WAHA menolak permintaan.',
   waha_ack_error: 'WAHA mengonfirmasi pesan gagal.',
   unconfirmed: 'Periksa chat sebelum mengambil tindakan.',
@@ -51,7 +51,7 @@ function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: C
   const [confirm, setConfirm] = useState<'generate' | 'send' | null>(null);
   const latest = draft.deliveries[0];
   const sentOrPending = draft.deliveries.some(({ status }) => status !== 'failed');
-  const canSend = draft.state === 'ready' && Boolean(draft.final_text) && draft.recipient_phone_valid && !sentOrPending;
+  const canSend = draft.can_send && draft.state === 'ready' && Boolean(draft.final_text) && draft.recipient_phone_valid && !sentOrPending;
   const generating = draft.state === 'queued' || draft.state === 'running';
   const changed = text.trim() !== (draft.final_text ?? '');
   const requiresConfirm = changed || Boolean(draft.final_text && draft.final_text !== draft.ai_draft_text);
@@ -64,40 +64,27 @@ function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: C
           ? `Tujuan WA: ${draft.parent_name} · ${draft.parent_phone}${draft.recipient_phone_valid ? '' : ' (nomor tidak valid)'}`
           : 'Nomor wali belum tersedia.'}
       </p>
-      {draft.delivery_mode === 'automatic' && !sentOrPending && draft.state === 'ready' && !latest && (
+      {draft.can_send && draft.delivery_mode === 'automatic' && !sentOrPending && draft.state === 'ready' && !latest && (
         <p className="text-xs text-slate-600">Draf tetap bisa ditinjau dan dikirim manual jika belum memenuhi syarat kirim otomatis.</p>
       )}
       {draft.draft_error && <p className="text-xs text-amber-700">{reasons[draft.draft_error]}</p>}
       <Label htmlFor={`report-draft-${draft.id}`}>Teks laporan</Label>
       <Textarea id={`report-draft-${draft.id}`} value={text} onChange={(event) => setText(event.target.value)}
-        rows={5} maxLength={4000} disabled={busy || generating || sentOrPending} />
-      <div className="flex flex-wrap gap-2">
+        rows={5} maxLength={4000} readOnly={!draft.can_manage} disabled={busy || generating || sentOrPending} />
+      {draft.can_manage && <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy || generating || sentOrPending || !changed || !text.trim()}
           onClick={() => submit({ action: 'edit', text })}>Simpan draf</Button>
         <Button size="sm" variant="outline" disabled={busy || generating || sentOrPending}
           onClick={() => requiresConfirm ? setConfirm('generate') : submit({ action: 'generate', confirmOverwrite: false })}>
           {draft.ai_draft_text ? 'Buat ulang dengan AI' : 'Buat draf dengan AI'}
         </Button>
-      </div>
+      </div>}
       {canSend && (
         <Button size="sm" disabled={busy || changed} onClick={() => setConfirm('send')}>
           {latest?.status === 'failed' ? 'Coba kirim ulang' : 'Kirim ke WhatsApp'}
         </Button>
       )}
-      {draft.deliveries.length > 0 && (
-        <div className="space-y-1 text-xs text-slate-600">
-          <h4 className="font-semibold text-slate-900">Riwayat pengiriman</h4>
-          <ul className="space-y-1">
-            {draft.deliveries.map(({ id, status, error_code, created_at }) => (
-              <li key={id}>
-                {deliveryLabels[status] ?? status} · {new Date(created_at).toLocaleString('id-ID')}
-                {error_code && deliveryErrors[error_code] && ` · ${deliveryErrors[error_code]}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {confirm && (
+      {confirm && (confirm === 'send' ? canSend : draft.can_manage) && (
         <div className="space-y-2 rounded-lg bg-amber-50 p-3">
           <p className="text-sm">
             {confirm === 'generate' && 'Jika AI berhasil, hasil baru akan mengganti teks draf saat ini.'}
@@ -117,17 +104,7 @@ function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: C
   );
 }
 
-export function CollapsibleReportDraft({ journalId }: { journalId: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="mt-2 cursor-pointer text-xs font-semibold text-emerald-700">Laporan WhatsApp</summary>
-      {open && <ReportDraft journalId={journalId} />}
-    </details>
-  );
-}
-
-export function ReportDraft({ journalId }: { journalId: string }) {
+export function ReportDraft({ journalId, reportId }: { journalId: string; reportId: string }) {
   const endpoint = '/api/approval/reports/' + encodeURIComponent(journalId);
   const queryKey = ['approval-report-draft', journalId];
   const client = useQueryClient();
@@ -152,15 +129,18 @@ export function ReportDraft({ journalId }: { journalId: string }) {
         ...input, draftId: draft.id, updatedAt: draft.updated_at, parentId: draft.parent_id, parentPhone: draft.parent_phone,
       }),
     })),
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey }),
+      client.invalidateQueries({ queryKey: ['report-deliveries'] }),
+    ]),
   });
-  const draft = query.data;
+  const draft = query.data?.id === reportId ? query.data : null;
 
   return (
     <section className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-white p-3">
       <h3 className="text-sm font-bold">Draf laporan WhatsApp</h3>
       {query.isPending && <p className="text-xs text-slate-600">Memuat draf…</p>}
-      {query.data === null && <p className="text-xs text-slate-600">Belum ada draf untuk evaluasi ini.</p>}
+      {query.data !== undefined && !draft && <p className="text-xs text-slate-600">Belum ada draf untuk evaluasi ini.</p>}
       {(query.error || change.error) && <p role="alert" className="text-xs text-rose-700">{(query.error || change.error)?.message}</p>}
       {draft?.deliveries.length ? (
         <Button size="sm" variant="ghost" disabled={query.isFetching} onClick={() => query.refetch()}>Cek status kirim</Button>

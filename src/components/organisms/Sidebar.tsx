@@ -64,6 +64,7 @@ export const Sidebar: React.FC = () => {
         { name: 'Jadwal Ngajar', href: '/schedules', icon: CalendarDays, isVisible: can('read', 'schedules') },
         { name: 'Presensi Check-In', href: '/attendance', icon: Camera, isVisible: can('read', 'attendance') },
         { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove },
+        { name: 'Pengiriman Laporan', href: '/report-deliveries', icon: MessageCircle, isVisible: can('read', 'report_deliveries') },
       ],
     },
     {

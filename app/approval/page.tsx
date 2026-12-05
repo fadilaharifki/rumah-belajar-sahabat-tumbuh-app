@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CollapsibleReportDraft, ReportDraft } from './ReportDraft';
 import {
   ClipboardCheck,
   CheckCircle2,
@@ -107,7 +106,6 @@ function GroupEvaluationModal({ item, onClose }: { item: GroupApprovalItem; onCl
   const [noteAction, setNoteAction] = useState<Exclude<GroupReviewStatus, 'Valid'> | null>(null);
   const [notes, setNotes] = useState('');
   const review = useGroupApprovalMutation();
-  const { can } = useAbility();
   const readOnly = item.paid || !item.evaluations.length;
   const selectedIds = item.evaluations.filter((evaluation) => selected.includes(evaluation.id)).map((evaluation) => evaluation.id);
   const selectedCount = selectedIds.length;
@@ -167,9 +165,6 @@ function GroupEvaluationModal({ item, onClose }: { item: GroupApprovalItem; onCl
                   <p className="mt-1 whitespace-pre-wrap"><strong>Hasil</strong> {evaluation.session_log.notes.replace(/<[^>]*>/g, ' ')}</p>
                   {evaluation.approval_notes && <p className="mt-1">{evaluation.approval_notes}</p>}
                 </details>
-              )}
-              {can('approve', 'attendance') && evaluation.session_log && ['Valid', 'ManualVerified'].includes(evaluation.status) && (
-                <CollapsibleReportDraft journalId={evaluation.session_log.id} />
               )}
             </li>
           ))}
@@ -1201,9 +1196,6 @@ export default function ApprovalEvaluasiPage() {
                   </div>
                 )}
 
-                {hasApprovePrivilege && detailModalItem.session_log && ['Valid', 'ManualVerified'].includes(detailModalItem.status) && (
-                  <ReportDraft journalId={detailModalItem.session_log.id} />
-                )}
                 {detailModalItem.approval_notes && (
                   <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
                     <div className="font-bold">Catatan Atasan / Revisi:</div>

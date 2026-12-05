@@ -1,3 +1,4 @@
+import { reportPermission, reportTeacherScope } from '../scope';
 import { after } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { apiError, apiSuccess } from '@/lib/api-response';
@@ -14,25 +15,37 @@ type Draft = {
   id: string; state: string; draft_error: string | null; final_text: string | null;
   ai_draft_text: string | null; updated_at: string; parent_id: string | null;
   parent_name: string | null; parent_phone: string | null;
-  actor_id: string;
+  actor_id: string; can_manage: boolean; can_send: boolean;
   deliveries: { id: string; status: string; error_code: string | null; created_at: string }[];
   delivery_mode: string;
 
 };
 
-async function withDraft(context: Context, action: (draft: Draft, tx: Tx) => Promise<Response>, lock = false) {
+async function withDraft(
+  context: Context,
+  action: (draft: Draft, tx: Tx) => Promise<Response>,
+  writePermission?: 'manage' | 'send',
+) {
+  const lock = Boolean(writePermission);
   const { id } = await context.params;
   if (!isId(id)) return apiError('VALIDATION_ERROR', 'Invalid evaluation ID.');
   const response = await runSession((_, userId) => getDatabase().transaction(async (tx) => {
+    const [actor] = await tx.execute<{ can_manage: boolean; can_send: boolean }>(sql`
+      select ${reportPermission('manage')} as can_manage, ${reportPermission('send')} as can_send
+      from public.users u
+      where u.auth_user_id = ${userId} and u.status = 'Aktif' and ${reportPermission('read')}
+    `);
+    if (!actor || (writePermission === 'manage' && !actor.can_manage) ||
+        (writePermission === 'send' && !actor.can_send)) {
+      return apiError('FORBIDDEN', 'You do not have permission to access this report action.');
+    }
+
     const [journal] = await tx.execute<{ id: string }>(sql`
       select j.id from public.learning_sessions j
       join public.teachers t on t.id = j.teacher_id
       join public.users u on u.auth_user_id = ${userId} and u.status = 'Aktif'
       where j.id = ${id} and j.kind = 'journal'
-        and (u.category = 'Pemilik' or u.role_id = '11111111-1111-1111-1111-000000000001'
-          or (t.supervisor_id in (u.id, u.auth_user_id)
-            and (t.user_id is null or t.user_id not in (u.id, u.auth_user_id))
-            and exists (select 1 from public.role_permissions p where p.role_id = u.role_id and p.permission_key = 'attendance:approve')))
+        and ${reportTeacherScope}
       ${lock ? sql`for update of j` : sql.empty()}
     `);
     if (!journal) return apiError('NOT_FOUND', 'Evaluation not found.');
@@ -40,7 +53,7 @@ async function withDraft(context: Context, action: (draft: Draft, tx: Tx) => Pro
     const [draft] = await tx.execute<Draft>(sql`
       select r.id, r.draft_state as state, r.draft_error, r.final_text, r.ai_draft_text,
         r.updated_at::text, p.id as parent_id, p.name as parent_name, p.phone as parent_phone,
-        r.delivery_mode, u.id as actor_id,
+        r.delivery_mode, u.id as actor_id, ${actor.can_manage} as can_manage, ${actor.can_send} as can_send,
         coalesce((select jsonb_agg(to_jsonb(history) order by history.created_at desc) from (
           select d.id, d.created_at,
             case when d.status = 'sending' and d.updated_at < now() - interval '2 minutes' then 'unconfirmed' else d.error_code end as error_code,
@@ -66,7 +79,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDatabase>['transaction']>[0
 
 export function GET(_request: Request, context: Context) {
   return withDraft(context, async (draft) => {
-    if (draft.state === 'queued' || draft.state === 'running') {
+    if (draft.can_manage && (draft.state === 'queued' || draft.state === 'running')) {
       const { id } = await context.params;
       after(() => runReportDraftsSafely(id));
     }
@@ -74,7 +87,7 @@ export function GET(_request: Request, context: Context) {
       id: draft.id, state: draft.state, draft_error: draft.draft_error, final_text: draft.final_text,
       ai_draft_text: draft.ai_draft_text, updated_at: draft.updated_at, parent_id: draft.parent_id,
       parent_name: draft.parent_name, parent_phone: draft.parent_phone, delivery_mode: draft.delivery_mode,
-      deliveries: draft.deliveries,
+      deliveries: draft.deliveries, can_manage: draft.can_manage, can_send: draft.can_send,
       recipient_phone_valid: Boolean(normalizeReportPhone(draft.parent_phone)),
     });
   });
@@ -119,7 +132,7 @@ export async function PATCH(request: Request, context: Context) {
         draft_state = 'ready', draft_error = null, auto_review_only = true, auto_eligible = false where id = ${draft.id}`);
     }
     return apiSuccess(null);
-  }, true);
+  }, input.action === 'send' ? 'send' : 'manage');
   const queuedDelivery = dispatchId;
   if (response.ok && queuedDelivery) after(async () => {
     try {

@@ -71,6 +71,9 @@ export const ALL_CRUD_PERMISSIONS: PermissionItem[] = [
 
   { key: 'settings:manage_ai_credentials', label: 'Ganti API Key AI', group: 'Pengaturan Aplikasi' },
   { key: 'settings:manage', label: 'Kelola Pengaturan Aplikasi', group: 'Pengaturan Aplikasi' },
+  { key: 'report_deliveries:read', label: 'Lihat antrean dan riwayat pengiriman', group: 'Pengiriman Laporan' },
+  { key: 'report_deliveries:manage', label: 'Kelola draf laporan WhatsApp', group: 'Pengiriman Laporan' },
+  { key: 'report_deliveries:send', label: 'Kirim laporan ke WhatsApp', group: 'Pengiriman Laporan' },
   { key: 'whatsapp:manage', label: 'Kelola WhatsApp', group: 'WhatsApp' },
 
   // Roles & RBAC Management

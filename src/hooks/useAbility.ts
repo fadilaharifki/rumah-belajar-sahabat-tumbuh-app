@@ -1,8 +1,8 @@
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useRoleStore } from '@/stores/useRoleStore';
 
-export type CRUDAction = 'create' | 'read' | 'list' | 'read_own' | 'update' | 'delete' | 'export' | 'manage' | 'manage_ai_credentials' | 'approve' | 'bypass_schedule' | 'soft_delete';
-export type Resource = 'dashboard' | 'attendance' | 'schedules' | 'groups' | 'teachers' | 'students' | 'parents' | 'staff' | 'payroll' | 'roles' | 'whatsapp' | 'settings';
+export type CRUDAction = 'create' | 'read' | 'list' | 'read_own' | 'update' | 'delete' | 'export' | 'manage' | 'manage_ai_credentials' | 'send' | 'approve' | 'bypass_schedule' | 'soft_delete';
+export type Resource = 'dashboard' | 'attendance' | 'schedules' | 'groups' | 'teachers' | 'students' | 'parents' | 'staff' | 'payroll' | 'roles' | 'whatsapp' | 'settings' | 'report_deliveries';
 
 export const useAbility = () => {
   const { activeRole, user, userPermissions } = useAuthStore();
@@ -35,6 +35,11 @@ export const useAbility = () => {
   const can = (action: CRUDAction, resource: Resource): boolean => {
     if (resource === 'teachers' && user?.role_id !== '11111111-1111-1111-1111-000000000001') {
       return userPermissions.includes(`teachers:${action}`);
+    }
+
+    if (resource === 'report_deliveries') {
+      return user?.role === 'admin' || user?.role_id === '11111111-1111-1111-1111-000000000001' ||
+        userPermissions.includes(`report_deliveries:${action}`);
     }
 
     if (resource === 'whatsapp' || resource === 'settings') {

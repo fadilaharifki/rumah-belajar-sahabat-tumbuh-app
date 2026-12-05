@@ -135,7 +135,8 @@ export async function dispatchReportDelivery(attemptId: string, automatic: boole
     rejected = [400, 401, 403, 404, 422].includes(response.status);
     if (response.ok) {
       const result = await response.json();
-      if (typeof result?.id === 'string' && result.id.trim() && result.id.length <= 512) messageId = result.id.trim();
+      const id = typeof result?.id === 'string' ? result.id : result?.id?._serialized;
+      if (typeof id === 'string' && id.trim() && id.length <= 512) messageId = id.trim();
     }
   } catch {
     // WAHA may have accepted the request before the connection failed.
