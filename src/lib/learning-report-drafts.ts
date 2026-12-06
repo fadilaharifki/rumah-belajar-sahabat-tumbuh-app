@@ -111,6 +111,17 @@ async function generate(job: Omit<DraftJob, 'id' | 'attempt_id'>, base: string, 
   if (useJournalText) {
     sections = ['Kegiatan\n' + source.kegiatan, 'Perkembangan\n' + source.hasil];
   }
+  // Preserve names already present in the journal, including names that contain "Siswa".
+  const escapedName = job.name.trim().split(/\s+/).map((part) =>
+    part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+  ).join('\\s+');
+  const studentReference = new RegExp(
+    escapedName ? `(${escapedName})|\\bsiswa(?:\\s+(?:tersebut|ini))?\\b` : '\\bsiswa\\b',
+    'giu',
+  );
+  sections = sections.map((section) =>
+    section.replace(studentReference, (reference, existingName) => existingName || job.name || reference),
+  );
   if (useJournalText || (typeof data.saran === 'string' && !data.saran.trim())) {
     sections.push(`Saran di rumah\nParents bisa mengajak ${job.name} bercerita tentang kegiatan belajarnya hari ini dan menanyakan bagian yang ingin dicoba lagi.`);
   }
@@ -122,7 +133,7 @@ async function generate(job: Omit<DraftJob, 'id' | 'attempt_id'>, base: string, 
     job.summary_sessions?.length
       ? `Berikut rangkuman belajar ${job.name} untuk pertemuan ${job.summary_sessions.map((number) => 'ke-' + number).join(', ')}.`
       : `Berikut laporan pertemuan ke-${job.session_number} ${job.name} pada ${date}.`,
-    ...sections.map((section) => section.replace(/\bsiswa\b/gi, () => job.name)),
+    ...sections,
     `Terima kasih, Parents, sudah mendampingi proses belajar ${job.name}.`,
     'Salam hangat,\nTim Sahabat Tumbuh',
   ].join('\n\n');
