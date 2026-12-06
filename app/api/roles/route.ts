@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       ? sql`lower(r.name) ${sortOrder}, r.id`
       : sql`r.created_at, r.id`;
 
-    const { roles, total } = await getDatabase().transaction(async (tx) => {
+    const { roles, total, permissions } = await getDatabase().transaction(async (tx) => {
       const [count] = await tx.execute<{ total: number }>(sql`
         select count(*)::int as total from public.roles r ${where}
       `);
@@ -42,10 +42,15 @@ export async function GET(request: Request) {
         ) p
         order by ${orderBy}
       `);
-      return { roles: Array.from(roles), total: count.total };
+      const permissions = await tx.execute<{ key: string; label: string; group: string }>(sql`
+        select key, label, group_name as "group"
+        from public.permissions
+        order by group_name, label, key
+      `);
+      return { roles: Array.from(roles), total: count.total, permissions: Array.from(permissions) };
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 
-    return apiPaginated(roles, { page, pageSize, total });
+    return apiPaginated(roles, { page, pageSize, total }, { permissions });
   });
 }
 

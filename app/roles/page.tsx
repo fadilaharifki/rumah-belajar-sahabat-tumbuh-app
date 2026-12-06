@@ -16,7 +16,7 @@ import {
   useUpdateRolePermissionsMutation,
   useDeleteRoleMutation
 } from '@/hooks/queries/useRolesQueries';
-import { RoleItem, ALL_CRUD_PERMISSIONS } from '@/stores/useRoleStore';
+import type { PermissionItem, RoleItem } from '@/stores/useRoleStore';
 import { Card } from '@/components/atoms/Card';
 import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
@@ -29,94 +29,6 @@ import { TablePagination } from '@/components/molecules/TablePagination';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 
 // Hierarchical Grouped CRUD Permissions Definition
-export const PERMISSION_GROUPS = [
-  {
-    name: 'Dashboard Utama',
-    items: [
-      { key: 'dashboard:read', label: 'Melihat Dashboard Utama (Read)' }
-    ]
-  },
-  {
-    name: 'Presensi & Check-In',
-    items: [
-      { key: 'attendance:read', label: 'Melihat Lembar Presensi (Read)' },
-      { key: 'attendance:create', label: 'Check-In Presensi (Create)' },
-      { key: 'attendance:update', label: 'Mengedit Status Presensi (Update)' },
-      { key: 'attendance:approve', label: 'Approval & Validasi Evaluasi (Approve)' },
-      { key: 'attendance:delete', label: 'Menghapus Data Presensi (Delete)' },
-      { key: 'attendance:bypass_schedule', label: 'Bypass Jadwal & Bebas Waktu Check-In (Bypass)' }
-    ]
-  },
-  {
-    name: 'Jadwal Ngajar & Sesi',
-    items: [
-      { key: 'schedules:read', label: 'Melihat Jadwal Ngajar (Read)' },
-      { key: 'schedules:create', label: 'Menambah Sesi Jadwal Baru (Create)' },
-      { key: 'schedules:update', label: 'Mengedit Jam & Pengajar (Update)' },
-      { key: 'schedules:delete', label: 'Menghapus Sesi Jadwal (Delete)' }
-    ]
-  },
-  {
-    name: 'Kelompok',
-    items: ALL_CRUD_PERMISSIONS.filter((permission) => permission.group === 'Kelompok')
-  },
-  {
-    name: 'Data Guru / Pengajar',
-    items: [
-      { key: 'teachers:list', label: 'Melihat daftar guru' },
-      { key: 'teachers:read', label: 'Melihat detail guru' },
-      { key: 'teachers:read_own', label: 'Melihat profil guru sendiri' },
-      { key: 'teachers:create', label: 'Menambah Guru Baru (Create)' },
-      { key: 'teachers:update', label: 'Mengedit Data Guru (Update)' },
-      { key: 'teachers:delete', label: 'Menghapus Data Guru (Delete)' }
-    ]
-  },
-  {
-    name: 'Data Siswa Bimbingan',
-    items: [
-      { key: 'students:read', label: 'Melihat Data Siswa (Read)' },
-      { key: 'students:create', label: 'Menambah Siswa Baru (Create)' },
-      { key: 'students:update', label: 'Mengedit & Catatan Progress (Update)' },
-      { key: 'students:delete', label: 'Menghapus Data Siswa (Delete)' }
-    ]
-  },
-  {
-    name: 'Data Wali Siswa',
-    items: [
-      { key: 'parents:read', label: 'Melihat Data Wali (Read)' },
-      { key: 'parents:create', label: 'Menambah Wali Baru (Create)' },
-      { key: 'parents:update', label: 'Mengedit Data Wali (Update)' },
-      { key: 'parents:delete', label: 'Menghapus Data Wali (Delete)' }
-    ]
-  },
-  {
-    name: 'Data Staff Management',
-    items: [
-      { key: 'staff:read', label: 'Melihat Data Staff (Read)' },
-      { key: 'staff:create', label: 'Menambah Staff Baru (Create)' },
-      { key: 'staff:update', label: 'Mengedit Data Staff (Update)' },
-      { key: 'staff:delete', label: 'Menghapus Data Staff (Delete)' }
-    ]
-  },
-  {
-    name: 'Penggajian & Keuangan',
-    items: [
-      { key: 'payroll:read', label: 'Melihat Rekap Payroll (Read)' },
-      { key: 'payroll:export', label: 'Export Laporan PDF (Export)' }
-    ]
-  },
-  ...['Pengiriman Laporan', 'Pengaturan Aplikasi', 'WhatsApp'].map((name) => ({
-    name,
-    items: ALL_CRUD_PERMISSIONS.filter((permission) => permission.group === name),
-  })),
-  {
-    name: 'Manajemen Peran (RBAC)',
-    items: [
-      { key: 'roles:manage', label: 'Atur Peran & Ability (Manage)' }
-    ]
-  }
-];
-
 export default function ManajemenPeranPage() {
   // TanStack Query Hooks
   const createRoleMutation = useCreateRoleMutation();
@@ -133,6 +45,16 @@ export default function ManajemenPeranPage() {
     search: globalFilter,
     sortOrder: activeSort ? (activeSort.desc ? 'desc' : 'asc') : undefined,
   });
+
+  const permissionCatalog = roleList?.permissions;
+  const permissionsByGroup = new Map<string, PermissionItem[]>();
+  for (const permission of permissionCatalog ?? []) {
+    const items = permissionsByGroup.get(permission.group) ?? [];
+    items.push(permission);
+    permissionsByGroup.set(permission.group, items);
+  }
+  const permissionGroups = Array.from(permissionsByGroup, ([name, items]) => ({ name, items }));
+  const allPermKeys = permissionCatalog?.map(({ key }) => key) ?? [];
 
   const handleSearch = useCallback((query: string) => {
     setGlobalFilter(query);
@@ -159,12 +81,12 @@ export default function ManajemenPeranPage() {
 
   const handleCreateRole = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newRoleName.trim()) return;
+    if (!permissionCatalog || !newRoleName.trim()) return;
 
     await createRoleMutation.mutateAsync({
       name: newRoleName,
       description: newRoleDesc || 'Peran kustom buatan admin',
-      permissions: newRolePerms
+      permissions: newRolePerms.filter((key) => allPermKeys.includes(key))
     });
 
     setNewRoleName('');
@@ -174,8 +96,7 @@ export default function ManajemenPeranPage() {
   };
 
   // Master Select All for Form Create Role
-  const allPermKeys = ALL_CRUD_PERMISSIONS.map((p) => p.key);
-  const isFormAllSelected = allPermKeys.every((k) => newRolePerms.includes(k));
+  const isFormAllSelected = allPermKeys.length > 0 && allPermKeys.every((k) => newRolePerms.includes(k));
 
   const handleFormSelectAll = () => {
     if (isFormAllSelected) {
@@ -236,7 +157,7 @@ export default function ManajemenPeranPage() {
   // Batch Save Handler: Saves role name, description, and permissions together
   const handleSaveAbilities = async () => {
     if (!editingRole) return;
-    if (!editRoleName.trim()) return;
+    if (!permissionCatalog || !editRoleName.trim()) return;
 
     await updatePermissionsMutation.mutateAsync({
       roleId: editingRole.id,
@@ -465,7 +386,7 @@ export default function ManajemenPeranPage() {
             {/* SECTION-BY-SECTION ABILITY CHECKBOXES */}
             <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {PERMISSION_GROUPS.map((group) => {
+                {permissionGroups.map((group) => {
                   const groupKeys = group.items.map((i) => i.key);
                   const isGroupAllSelected = groupKeys.every((k) => newRolePerms.includes(k));
 
@@ -519,7 +440,7 @@ export default function ManajemenPeranPage() {
               <Button variant="outline" size="sm" type="button" onClick={() => setIsFormOpen(false)} className="h-9 px-4 text-xs font-bold rounded-xl">
                 Batal
               </Button>
-              <Button variant="primary" size="sm" type="submit" disabled={createRoleMutation.isPending} className="h-9 px-5 text-xs font-bold rounded-xl shadow-md">
+              <Button variant="primary" size="sm" type="submit" disabled={!permissionCatalog || createRoleMutation.isPending} className="h-9 px-5 text-xs font-bold rounded-xl shadow-md">
                 {createRoleMutation.isPending ? 'Menyimpan...' : 'Simpan Role Baru'}
               </Button>
             </div>
@@ -571,7 +492,7 @@ export default function ManajemenPeranPage() {
             </div>
 
             <div className="max-h-[50vh] overflow-y-auto pr-1 space-y-3">
-              {PERMISSION_GROUPS.map((group) => {
+              {permissionGroups.map((group) => {
                 const groupKeys = group.items.map((i) => i.key);
                 const allChecked = groupKeys.every((k) => editingRole.permissions.includes(k));
 
@@ -639,7 +560,7 @@ export default function ManajemenPeranPage() {
                 size="sm"
                 type="button"
                 onClick={handleSaveAbilities}
-                disabled={updatePermissionsMutation.isPending}
+                disabled={!permissionCatalog || updatePermissionsMutation.isPending}
                 className="shadow-md font-bold text-xs h-9 px-5 rounded-xl"
               >
                 <Save className="w-3.5 h-3.5 mr-1 text-amber-300" />
