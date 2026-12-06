@@ -1,6 +1,6 @@
 import type { ApiResponse, Pagination } from '@/lib/api-response';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { RoleItem, useRoleStore } from '@/stores/useRoleStore';
+import { type PermissionItem, type RoleItem, useRoleStore } from '@/stores/useRoleStore';
 import { toast } from '@/stores/useToastStore';
 
 export interface CreateRolePayload {
@@ -26,10 +26,10 @@ export function useRolesQuery({ page, pageSize, search, sortOrder }: {
     queryKey: ['roles', params.toString()],
     queryFn: async () => {
       const res = await fetch(`/api/roles?${params}`);
-      const result: ApiResponse<RoleItem[], { pagination: Pagination }> = await res.json();
+      const result: ApiResponse<RoleItem[], { pagination: Pagination; permissions: PermissionItem[] }> = await res.json();
       if (!result.success) throw new Error(result.error.message);
-      if (!res.ok || !result.meta?.pagination) throw new Error('Gagal mengambil daftar peran.');
-      return { roles: result.data, pagination: result.meta.pagination };
+      if (!res.ok || !result.meta?.pagination || !Array.isArray(result.meta.permissions)) throw new Error('Gagal mengambil daftar peran.');
+      return { roles: result.data, pagination: result.meta.pagination, permissions: result.meta.permissions };
     },
   });
 }

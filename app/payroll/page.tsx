@@ -1,22 +1,20 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Calculator, Download, CheckCircle2, ChevronRight, Eye, ShieldCheck,
-  MessageCircle, AlertTriangle, AlertCircle, BookOpenCheck, Clock, User
+  Calculator, CheckCircle2, AlertTriangle, AlertCircle, BookOpenCheck
 } from 'lucide-react';
 import { useAbility } from '@/hooks/useAbility';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useGuruDetailQuery, useTeacherPayrollListQuery } from '@/hooks/queries/useGuruQueries';
-import { PaginationControls } from '@/components/molecules/TablePagination';
+import { useGuruDetailQuery, useTeacherPayrollListQuery, type TeacherPayrollItem } from '@/hooks/queries/useGuruQueries';
+import { DataTable } from '@/components/molecules/DataTable';
+import { ListToolbar } from '@/components/molecules/ListToolbar';
+import { honorEntryApproved, useHonorEntryColumns, usePayrollColumns } from './usePayrollColumns';
 import { Card } from '@/components/atoms/Card';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
-import { Badge } from '@/components/atoms/Badge';
-import { DatePicker } from '@/components/atoms/DatePicker';
-import { SkeletonTable } from '@/components/atoms/Skeleton';
-import { formatPendingHonorStatus, formatRupiah, formatWaUrl } from '@/utils/formatters';
+import { formatRupiah } from '@/utils/formatters';
 import { format } from 'date-fns';
 
 export default function PenggajianPage() {
@@ -35,10 +33,10 @@ export default function PenggajianPage() {
     setSelectedDate(date);
     setPageIndex(0);
   };
-  const { data: payroll, isLoading, isPlaceholderData, isError: payrollFailed } =
+  const { data: payroll, isLoading, isPlaceholderData, error: payrollError, refetch: refetchPayroll } =
     useTeacherPayrollListQuery(selectedMonth, pageIndex + 1, pageSize, !isTeacher && can('read', 'payroll'));
 
-  const { data: teacherDetail, isLoading: isLoadingTeacherDetail, isError: teacherPayrollFailed } = useGuruDetailQuery(
+  const { data: teacherDetail, isLoading: isLoadingTeacherDetail, error: teacherError, refetch: refetchTeacher } = useGuruDetailQuery(
     isTeacher ? user?.teacher_id ?? '' : '',
     selectedMonth
   );
@@ -57,6 +55,11 @@ export default function PenggajianPage() {
   const totalBudget = payroll?.meta?.totals.amount ?? 0;
   const totalSessionsAll = payroll?.meta?.totals.sessions ?? 0;
 
+  const openTeacher = useCallback((item: TeacherPayrollItem) => router.push(`/teachers/${item.id}`), [router]);
+  const payrollColumns = usePayrollColumns(monthLabel, openTeacher);
+  const honorColumns = useHonorEntryColumns(teacherPayrollStatus === 'Lunas');
+  const monthFilter = { value: selectedDate, onChange: handleMonthChange, placeholder: 'Pilih Bulan Rekap' };
+
   if (user?.role === 'parent') {
     return (
       <div className="max-w-md mx-auto py-16 text-center space-y-4">
@@ -74,41 +77,15 @@ export default function PenggajianPage() {
     );
   }
 
-  if (payrollFailed || teacherPayrollFailed) {
-    return <p role="alert" className="p-4 text-sm text-rose-700">Rekap honor gagal dimuat.</p>;
-  }
-
   // ==========================================
   // VIEW 1: SCREEN KHUSUS GURU PENGAJAR
   // ==========================================
   if (isTeacher) {
     return (
       <div className="space-y-3.5 pb-24 sm:pb-8">
-        {/* Sleek Compact Header Bar Khusus Guru */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
-              <Calculator className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                Rekap Honor Saya — {monthLabel}
-              </h1>
-              <p className="text-xs text-slate-500 font-medium hidden sm:block">
-                Honorarium otomatis berdasarkan sesi mengajar ({user?.full_name || loggedInTeacher?.name}).
-              </p>
-            </div>
-          </div>
-
-          <div className="w-full sm:w-48 ml-auto shrink-0">
-            <DatePicker
-              mode="month"
-              value={selectedDate}
-              onChange={handleMonthChange}
-              placeholder="Pilih Bulan Rekap"
-            />
-          </div>
-        </div>
+        <ListToolbar title={`Rekap Honor Saya — ${monthLabel}`} icon={Calculator}
+          description={`Honorarium sesi mengajar (${user?.full_name || loggedInTeacher?.name || 'Guru'}).`}
+          monthFilter={monthFilter} />
 
         {/* Card Status Pelunasan Transfer DB */}
         <Card className="p-4 sm:p-5 bg-white border border-amber-200 shadow-xs space-y-3 rounded-3xl">
@@ -170,77 +147,25 @@ export default function PenggajianPage() {
           </Card>
         </div>
 
-        {/* Tabel Detail Rincian Presensi Sesi Guru */}
-        {isLoadingTeacherDetail ? (
-          <SkeletonTable rows={4} />
-        ) : (
-          <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
-            <div className="p-3.5 sm:p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between font-bold text-xs text-slate-700">
-              <span className="flex items-center gap-1.5 truncate">
-                <BookOpenCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="truncate">Rincian Presensi Sesi Mengajar Saya — {monthLabel}</span>
-              </span>
-              <span className="text-emerald-700 font-mono text-[11px] sm:text-xs shrink-0">{teacherTotalSessions} Sesi Masuk Rekap</span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs font-medium">
-                <thead>
-                  <tr className="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider border-b border-slate-200">
-                    <th className="px-4 sm:px-5 py-3.5">ID Sesi</th>
-                    <th className="px-4 sm:px-5 py-3.5">Tanggal</th>
-                    <th className="px-4 sm:px-5 py-3.5">Siswa / Kelas</th>
-                    <th className="px-4 sm:px-5 py-3.5">Jam Masuk - Keluar</th>
-                    <th className="px-4 sm:px-5 py-3.5 text-center">Durasi</th>
-                    <th className="px-4 sm:px-5 py-3.5 text-right">Honor Per Sesi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {teacherAttendance.length > 0 ? (
-                    teacherAttendance.map((att: any, idx: number) => {
-                      const isApproved = att.status === 'Valid' || att.status === 'ManualVerified';
-                      return (
-                        <tr key={att.id || idx} className={`transition ${isApproved ? 'hover:bg-amber-50/20' : 'bg-slate-50/40 text-slate-400'}`}>
-                          <td className="px-4 sm:px-5 py-3.5 font-mono text-slate-400">#S-{idx + 101}</td>
-                          <td className="px-4 sm:px-5 py-3.5 font-mono font-bold text-slate-800 whitespace-nowrap">{att.date}</td>
-                          <td className="px-4 sm:px-5 py-3.5 font-bold text-slate-900 whitespace-nowrap">{att.student_name}</td>
-                          <td className="px-4 sm:px-5 py-3.5 font-mono text-slate-700">
-                            {att.kind === 'group' ? att.check_in : `${att.check_in} - ${att.check_out || '—'}`}
-                          </td>
-                          <td className="px-4 sm:px-5 py-3.5 text-center font-mono font-bold text-slate-800">
-                            {att.kind === 'group' ? '—' : `${att.duration_minutes || 60}m`}
-                          </td>
-                          <td className="px-4 sm:px-5 py-3.5 text-right font-mono font-bold">
-                            {isApproved ? (
-                              <span className="text-emerald-800">
-                                {att.honor_amount == null
-                                  ? teacherPayrollStatus === 'Lunas' ? '—' : 'Tarif belum diatur'
-                                  : formatRupiah(att.honor_amount)}
-                              </span>
-                            ) : (
-                              <div className="text-right">
-                                <span className="text-slate-400 text-xs font-mono line-through block">Rp 0</span>
-                                <span className="text-[10px] text-amber-700 font-semibold">
-                                  {formatPendingHonorStatus(att.status)}
-                                </span>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={6} className="text-center py-12 text-slate-400">
-                        Belum ada rincian presensi mengajar pada bulan {monthLabel}.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        )}
+        <Card className="overflow-hidden border border-slate-200 bg-white p-0 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 p-3.5 text-xs font-bold text-slate-700">
+            <span className="flex items-center gap-1.5"><BookOpenCheck className="size-4 text-emerald-600" /> Rincian Presensi Sesi Mengajar Saya</span>
+            <span className="text-emerald-700">{teacherTotalSessions} sesi masuk rekap</span>
+          </div>
+          <DataTable
+            options={{ data: teacherAttendance, columns: honorColumns, getRowId: (entry) => `${entry.kind}:${entry.id}` }}
+            loading={isLoadingTeacherDetail}
+            error={teacherError ? { message: teacherError.message, onRetry: () => void refetchTeacher() } : undefined}
+            emptyMessage={`Belum ada rincian presensi mengajar pada bulan ${monthLabel}.`}
+            getRowClassName={(entry) => honorEntryApproved(entry.status) ? 'hover:bg-amber-50/20' : 'bg-slate-50/40 text-slate-400'}
+            columnClasses={{
+              date: { cell: 'font-mono whitespace-nowrap' },
+              duration_minutes: { header: 'text-center', cell: 'text-center' },
+              honor_amount: { header: 'text-right', cell: 'text-right font-semibold' },
+            }}
+            showRowNumbers
+          />
+        </Card>
       </div>
     );
   }
@@ -250,31 +175,8 @@ export default function PenggajianPage() {
   // ==========================================
   return (
     <div className="space-y-3.5 pb-24 sm:pb-8">
-      {/* Sleek Compact Header Bar Admin */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0">
-            <Calculator className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-              Penggajian Seluruh Guru — {monthLabel}
-            </h1>
-            <p className="text-xs text-slate-500 font-medium hidden sm:block">
-              Perhitungan honorarium otomatis berdasarkan akumulasi sesi mengajar terverifikasi.
-            </p>
-          </div>
-        </div>
-
-        <div className="w-full sm:w-48 ml-auto shrink-0">
-          <DatePicker
-            mode="month"
-            value={selectedDate}
-            onChange={handleMonthChange}
-            placeholder="Pilih Bulan Rekap"
-          />
-        </div>
-      </div>
+      <ListToolbar title={`Penggajian Seluruh Guru — ${monthLabel}`} icon={Calculator} iconTone="amber"
+        description="Rekap honor dari sesi mengajar terverifikasi." monthFilter={monthFilter} />
 
       {/* Summary Stat Cards Admin */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -306,121 +208,40 @@ export default function PenggajianPage() {
         </Card>
       </div>
 
-      {/* Payroll Table Admin */}
-      {isLoading || isPlaceholderData ? (
-        <SkeletonTable rows={4} />
-      ) : (
-        <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
-          <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between font-bold text-xs text-slate-700">
-            <span>Rincian Honorarium Seluruh Pengajar</span>
-            <span className="text-emerald-700 font-mono font-bold text-xs">Periode: {monthLabel}</span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs font-medium">
-              <thead>
-                <tr className="bg-slate-50 text-slate-700 font-extrabold text-[11px] uppercase tracking-wider border-b border-slate-200">
-                  <th className="px-3.5 py-2.5">Nama Pengajar</th>
-                  <th className="px-3.5 py-2.5">Kontak WhatsApp</th>
-                  <th className="px-3.5 py-2.5">Status</th>
-                  <th className="px-3.5 py-2.5 text-center">Sesi Masuk Rekap ({monthLabel})</th>
-                  <th className="px-3.5 py-2.5">Total Honor Terakumulasi</th>
-                  <th className="px-3.5 py-2.5 text-right">Detail & Struk</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {payrollData.length > 0 ? (
-                  payrollData.map((item) => (
-                    <tr
-                      key={item.id}
-                      onClick={() => router.push(`/teachers/${item.id}`)}
-                      className="hover:bg-amber-50/20 cursor-pointer transition group"
-                    >
-                      <td className="px-3.5 py-2.5 max-w-[200px]">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Avatar src={item.photo_url} name={item.name} size="sm" className="shrink-0" />
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 text-xs group-hover:text-emerald-700 transition truncate" title={item.name}>{item.name}</div>
-                            <div className="text-[10px] text-slate-400 font-mono truncate" title={item.email ?? undefined}>{item.email}</div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-3.5 py-2.5">
-                        {item.phone ? (
-                          <a
-                            href={formatWaUrl(item.phone)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-semibold text-emerald-700 hover:text-emerald-900 text-xs flex items-center gap-1.5 transition font-mono"
-                            onClick={(e) => e.stopPropagation()}
-                            title="Chat langsung via WhatsApp"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span className="underline decoration-emerald-300 underline-offset-2">{item.phone}</span>
-                          </a>
-                        ) : '—'}
-                      </td>
-
-                      <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700">
-                        {item.status}
-                      </td>
-
-                      <td className="px-3.5 py-2.5 text-center">
-                        <Badge variant="emerald" size="sm">
-                          {item.total_sessions} Sesi
-                        </Badge>
-                        {item.missing_rate_sessions > 0 && (
-                          <div className="mt-1 text-[10px] text-amber-700">{item.missing_rate_sessions} tanpa tarif</div>
-                        )}
-                      </td>
-
-                      <td className="px-3.5 py-2.5 font-mono font-bold text-emerald-800 text-xs">
-                        {formatRupiah(item.total_pay)}
-                      </td>
-
-                      <td className="px-3.5 py-2.5 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            router.push(`/teachers/${item.id}`);
-                          }}
-                          className="text-xs group-hover:bg-emerald-600 group-hover:text-white transition"
-                        >
-                          <Eye className="w-3.5 h-3.5 mr-1" /> Rincian Sesi <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="text-center py-12 text-slate-400">
-                      Belum ada data pengajar.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          {pagination && (
-            <PaginationControls
-              pageIndex={pagination.page - 1}
-              pageSize={pagination.pageSize}
-              totalPages={pagination.totalPages}
-              totalRows={pagination.total}
-              canGoBack={pageIndex > 0}
-              canGoForward={pagination.hasNextPage}
-              onPageChange={setPageIndex}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPageIndex(0);
-              }}
-            />
-          )}
-        </Card>
-      )}
+      <Card className="overflow-hidden border border-slate-200 bg-white p-0 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 p-4 text-xs font-bold text-slate-700">
+          <span>Rincian Honorarium Seluruh Pengajar</span>
+          <span className="text-emerald-700">{monthLabel}</span>
+        </div>
+        <DataTable
+          options={{
+            data: payrollData,
+            columns: payrollColumns,
+            getRowId: (item) => item.id,
+            manualPagination: true,
+            rowCount: pagination?.total ?? 0,
+            state: { pagination: { pageIndex: pagination ? pagination.page - 1 : pageIndex, pageSize } },
+            onPaginationChange: (updater) => {
+              const current = { pageIndex: pagination ? pagination.page - 1 : pageIndex, pageSize };
+              const next = typeof updater === 'function' ? updater(current) : updater;
+              setPageSize(next.pageSize);
+              setPageIndex(next.pageSize === current.pageSize ? next.pageIndex : 0);
+            },
+          }}
+          loading={isLoading || isPlaceholderData}
+          error={payrollError ? { message: payrollError.message, onRetry: () => void refetchPayroll() } : undefined}
+          emptyMessage="Belum ada data pengajar."
+          onRowClick={openTeacher}
+          getRowClassName={() => 'group cursor-pointer transition hover:bg-amber-50/20'}
+          columnClasses={{
+            total_sessions: { header: 'text-center', cell: 'text-center' },
+            total_pay: { cell: 'font-mono font-bold text-emerald-800' },
+            actions: { header: 'text-right', cell: 'text-right' },
+          }}
+          pagination
+          showRowNumbers
+        />
+      </Card>
     </div>
   );
 }

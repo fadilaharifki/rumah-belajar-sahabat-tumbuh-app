@@ -1,4 +1,5 @@
-import { CheckCircle2, Clock, ShieldCheck, AlertTriangle, X, Check, AlertCircle, Edit3, Trash2, Hash, Sparkles, Eye, BookOpen } from 'lucide-react';
+import { isSessionLogLocked } from '@/lib/session-log-status';
+import { CheckCircle2, Clock, ShieldCheck, AlertTriangle, AlertCircle, Edit3, Trash2, Hash, Sparkles, Eye, BookOpen } from 'lucide-react';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
 import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
@@ -7,7 +8,6 @@ import { TablePagination } from '@/components/molecules/TablePagination';
 import { Card } from '@/components/atoms/Card';
 import { GroupMeetingStatus } from '@/components/organisms/GroupMeetingAttendance';
 import { useAbility } from '@/hooks/useAbility';
-import { useAuthStore } from '@/stores/useAuthStore';
 import { GroupAttendanceActions } from './GroupAttendanceActions';
 import { getPlainTextSnippet, type AttendanceListProps } from './attendance-list-utils';
 import type { Pagination } from '@/lib/api-response';
@@ -30,12 +30,11 @@ type Props = AttendanceListProps & {
 };
 
 export function AttendanceDesktop({
-  rows, activeTab, monthLabel, groupRevisionCounts, approvalPending, onOpenGroup, onDeleteGroup,
-  onViewLog, onEditLog, onApprove, onReject, onManualVerify, onDelete,
+  rows, activeTab, monthLabel, groupRevisionCounts, onOpenGroup, onDeleteGroup,
+  onViewLog, onEditLog, onManualVerify, onDelete,
   pagination, page, pageSize, onPageChange, onPageSizeChange,
 }: Props) {
   const { can } = useAbility();
-  const user = useAuthStore((state) => state.user);
 
   const columns: ColumnDef<AttendanceListProps['rows'][number]>[] = [
     {
@@ -149,7 +148,7 @@ export function AttendanceDesktop({
                 </div>
               </div>
             </div>
-          ) : (
+          ) : !isSessionLogLocked(item) ? (
             <button
               onClick={() => onEditLog(item)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${item.status === 'NeedRevision'
@@ -160,9 +159,9 @@ export function AttendanceDesktop({
                 }`}
             >
               <Edit3 className="w-3 h-3" />
-              <span>{item.status === 'NeedRevision' ? '✏️ Revisi Laporan' : item.status === 'Invalid' ? 'Tolak (Invalid)' : '+ Isi Laporan'}</span>
+              <span>{item.status === 'NeedRevision' || item.status === 'Invalid' ? 'Revisi Laporan' : '+ Isi Laporan'}</span>
             </button>
-          )
+          ) : null
         );
       },
     },
@@ -242,39 +241,6 @@ export function AttendanceDesktop({
         const { item } = original;
         return (
           <div className="flex items-center justify-end gap-1">
-            {/* Quick Approver Actions */}
-            {can('approve', 'attendance') && (
-              <>
-                {user?.teacher_id && user.teacher_id === item.teacher_id ? (
-                  <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded" title="Guru tidak bisa meng-approve laporannya sendiri">
-                    Perlu ACC Pemilik
-                  </span>
-                ) : (
-                  <>
-                    {item.status !== 'Valid' && item.session_log && (
-                      <button
-                        onClick={() => onApprove(item)}
-                        disabled={approvalPending}
-                        className="p-1 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer shadow-xs transition"
-                        title="Setujui Laporan Evaluasi (Valid)"
-                      >
-                        <Check className="w-3.5 h-3.5" /> ACC
-                      </button>
-                    )}
-                    {item.status !== 'Invalid' && item.session_log && (
-                      <button
-                        onClick={() => onReject(item)}
-                        className="p-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition"
-                        title="Tolak Laporan Evaluasi (Tidak Valid)"
-                      >
-                        <X className="w-3.5 h-3.5" /> Tolak
-                      </button>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-
             {item.session_log && (
               <button
                 onClick={() => onViewLog(item)}
@@ -293,13 +259,15 @@ export function AttendanceDesktop({
                 <ShieldCheck className="w-4 h-4" />
               </button>
             )}
-            <button
-              onClick={() => onEditLog(item)}
-              className="p-1 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
-              title="Edit Laporan"
-            >
-              <Edit3 className="w-4 h-4" />
-            </button>
+            {!isSessionLogLocked(item) && (
+              <button
+                onClick={() => onEditLog(item)}
+                className="p-1 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                title="Edit Laporan"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+            )}
             {can('delete', 'attendance') && (
               <button
                 onClick={() => onDelete(item)}

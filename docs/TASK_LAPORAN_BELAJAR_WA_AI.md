@@ -1,35 +1,68 @@
-# Backlog Laporan Belajar WAHA dan AI
+# Backlog Laporan Belajar WhatsApp dan AI
 
-Rujukan [PRD Laporan Belajar Orang Tua](./PRD_LAPORAN_BELAJAR_WA_AI.md). Urutan dimulai dari fondasi yang bisa diverifikasi dengan data contoh, lalu berlanjut ke integrasi eksternal dan rekap bulanan. Task 3 bisa berjalan paralel dengan task 1–2 supaya kendala WAHA diketahui lebih awal.
+Rujukan [PRD Laporan Belajar Orang Tua](./PRD_LAPORAN_BELAJAR_WA_AI.md). Backlog ini menetapkan urutan pengerjaan terbaru. MVP fokus pada laporan teks per pertemuan. Foto, tautan web, dan rekap bulanan dikerjakan setelah alur teks stabil.
 
-| Task | Pekerjaan | Tingkat | Prasyarat | Selesai ketika |
-| --- | --- | --- | --- | --- |
-| 01 | Buat migrasi `app_settings` dan pembaca setting berdasarkan key | Mudah | — | Key AI, masa berlaku tautan, dan versi sesi manual memiliki default yang valid. Backend menolak nilai dengan tipe atau rentang yang salah. Kredensial tetap di environment server. |
-| 02 | Buat migrasi `learning_reports` dan `learning_report_deliveries` | Mudah–sedang | — | Relasi siswa, jurnal, wali, serta pengirim tercatat. Aturan tipe laporan, versi unik, hash tautan, dan ID pesan WAHA tervalidasi. |
-| 03 | Uji koneksi WAHA dengan nomor internal | Mudah–sedang | Host, sesi, API key, dan nomor uji WAHA | Sesi terhubung. Kirim satu teks dan satu foto WebP dengan caption. Jika WebP tidak tampil sebagai foto chat, verifikasi JPEG sebagai format kirim. Catat ID pesan dan contoh event status yang diterima. |
-| 04 | Tambahkan ambil foto, unggah, dan simpan foto di form evaluasi | Sedang–sulit | Form evaluasi yang sudah ada | Bucket privat `evaluation-photos` tersedia. Guru bisa memakai kamera HP atau memilih file, cek preview, hapus atau ganti lampiran, lalu simpan. Foto divalidasi, diperkecil bila perlu, dan hanya hasil WebP yang disimpan di bucket. Path foto tercatat di jurnal siswa. Atasan bisa melihat foto saat approval. Kamera ditolak atau upload gagal tetap bisa ditangani tanpa kehilangan teks evaluasi. |
-| 05 | Buat API draf manual per pertemuan dan izin pengiriman | Sedang | 02 dan keputusan peran | Jurnal yang disetujui dapat dibuatkan satu draf aktif. Server memeriksa cakupan siswa, status jurnal, dan relasi wali. Evaluasi kelompok menghasilkan draf per siswa. Perubahan sumber setelah preview meminta tinjau ulang. |
-| 06 | Tambahkan tombol dan preview di Approval Evaluasi | Sedang | 05 | Tombol **Siapkan Pesan WA** membuka preview yang menampilkan siswa, wali, nomor tujuan, dan teks yang bisa diedit serta disimpan. Alur ini bisa dicoba tanpa AI dan tanpa mengirim WA. |
-| 07 | Buat draf AI per pertemuan | Sedang | 01, 06, serta provider, model, dan kredensial AI | Draf memakai catatan yang disetujui. Nomor WA, foto, dan token tautan tidak masuk input AI. Draf yang sudah diedit perlu konfirmasi sebelum ditimpa. Saat AI gagal atau dinonaktifkan, draf manual bisa dipakai. |
-| 08 | Buat publikasi laporan dan tautan privat tanpa login | Sedang–sulit | 01, 05 dan keputusan masa berlaku | Publikasi mengunci isi versi yang dibagikan. Tautan aktif membuka laporan yang tepat di HP. Token kedaluwarsa atau dicabut gagal mengakses laporan. Respons privat tidak masuk cache publik atau cache offline PWA. |
-| 09 | Pilih dan tampilkan foto jurnal di laporan wali | Sedang–sulit | 04, 06, 08 dan keputusan izin foto | Pengirim bisa memilih foto yang sudah ditinjau di preview, dan halaman wali hanya membuka foto milik versi laporan yang diizinkan. Path Storage tidak memberi akses publik ke file. |
-| 10 | Sambungkan tombol kirim ke WAHA | Sulit | 03, 06, 08. Task 09 untuk pengiriman dengan foto | Kirim teks atau satu foto dengan caption setelah server memeriksa ulang izin, approval, tujuan, dan persetujuan wali. Percobaan tersimpan sebelum request ke WAHA dan klik ganda tidak menggandakan pesan. Timeout mencatat status belum diketahui. |
-| 11 | Buat webhook dan riwayat pengiriman | Sulit | 03, 10 | Webhook terverifikasi memperbarui status berdasarkan ID pesan. Event ganda atau tidak berurutan tidak merusak status. Staf bisa meninjau kegagalan serta mencoba ulang setelah kegagalan terkonfirmasi. |
-| 12 | Uji alur ujung ke ujung dan rilis internal | Sulit | 07–11 | Laporan privat dan kelompok berhasil dikirim ke nomor internal dengan dan tanpa foto. Uji juga izin kamera ditolak, upload gagal, foto tersimpan saat jurnal dibuka kembali, wali berubah, approval dibatalkan, AI gagal, sesi WAHA putus, timeout, klik ganda, dan tautan kedaluwarsa atau dicabut. |
-| 13 | Tambahkan rekap bulanan per siswa | Sulit | 12 | Rekap mencakup jurnal yang disetujui pada bulan WIB yang dipilih. Jumlah sesi dihitung dari data dan kasus tanpa jurnal ditangani. Rekap bisa ditinjau, dipublikasikan, dan dikirim dengan proses yang sama. |
+## Alur MVP
 
-## Urutan hasil yang bisa direview
+Setelah evaluasi disetujui, backend menjadwalkan satu draf AI per jurnal siswa. Untuk evaluasi kelompok, setiap jurnal siswa yang disetujui diproses sendiri. Jika AI gagal atau dinonaktifkan, approval tetap berlaku dan draf bisa diisi manual.
 
-1. **Fondasi dan uji WAHA** — Task 01–03. Skema bisa ditinjau dan kemampuan kirim foto sudah dibuktikan secara terpisah.
-2. **Demo internal di aplikasi** — Task 04–06. Guru bisa menyimpan foto di jurnal, atasan bisa meninjaunya, dan staf bisa menyiapkan preview manual setelah approval.
-3. **MVP per pertemuan** — Task 07–12. Orang tua menerima laporan dan bisa membuka detail privat.
-4. **Rekap bulanan** — Task 13. Tambahkan setelah alur per pertemuan stabil.
+| Mode | Setelah draf dibuat |
+| --- | --- |
+| Manual (default) | Draf menunggu staf yang berwenang untuk meninjau, mengedit bila perlu, dan menekan **Kirim ke WhatsApp**. |
+| Otomatis | Draf yang berasal dari approval baru bisa dikirim setelah lulus pemeriksaan isi dan penerima. Kasus yang meragukan masuk antrean tinjauan. |
 
-## Keputusan yang dibutuhkan sebelum rilis
+Mode otomatis berlaku untuk approval baru setelah pengaturan diaktifkan. Jika mode kembali ke Manual, draf yang belum diserahkan ke WAHA menunggu tinjauan. Request yang sudah diserahkan tetap dilacak statusnya.
 
-- **Sebelum API draf** — Tentukan peran yang boleh mengirim dan cakupan siswa masing-masing.
-- **Sebelum uji WAHA** — Siapkan sesi nomor operasional dan nomor penerima internal.
-- **Sebelum integrasi AI** — Pilih provider, model, dan anggaran.
-- **Sebelum publikasi dan pengiriman** — Sepakati masa berlaku tautan, kebutuhan OTP untuk laporan sensitif, cara mencatat persetujuan WA, dan izin berbagi foto.
+## Urutan pengerjaan
 
-Pemeriksaan sesi memakai `auth.session_version` dari database. Panel pengaturan admin bisa dibuat sebagai task terpisah. MVP membaca setting AI dan tautan lewat backend dengan nilai awal dari migrasi.
+**Task 04–10 telah diimplementasikan.** Terapkan migrasi `45`–`48` dan konfigurasi AI serta WAHA. Task berikutnya adalah **11 — Uji ujung ke ujung dan rilis laporan teks**.
+
+| Task | Pekerjaan | Prasyarat | Selesai ketika |
+| --- | --- | --- | --- |
+| 01 | Siapkan `app_settings` untuk AI, tautan, dan versi sesi | — | Pengaturan punya default dan validasi. API key AI disimpan terenkripsi di `ai.report_generation.api_key`. |
+| 02 | Siapkan tabel laporan dan pengiriman | — | Laporan, jurnal, siswa, wali, dan akun yang bertindak tercatat. Versi laporan dan ID pesan WAHA punya aturan keunikan. |
+| 03 | Uji koneksi WAHA dengan nomor internal | WAHA dan nomor internal | QR bisa discan, sesi terhubung, dan teks sampai ke nomor internal. Media diuji pada task 14. |
+| 04 | Tambahkan Mode Pengiriman Laporan di Pengaturan Aplikasi | 01 | Key `reports.delivery` menyimpan `{"mode":"manual"}` atau `{"mode":"automatic"}`. Default Manual. Pengaturan dibaca dan diperbarui melalui API dengan izin `settings:manage`. |
+| 05 | Catat pekerjaan pembuatan draf saat approval | 02, 04 | Approval perorangan dan kelompok mencatat satu pekerjaan draf per jurnal siswa dalam transaksi approval. Klik ganda atau retry tidak membuat pekerjaan ganda. Pekerjaan menyimpan versi sumber dan mode saat dibuat. |
+| 06 | Generate draf AI dari evaluasi yang disetujui | 01, 05, konfigurasi provider dan model | Proses latar belakang menyimpan hasil dalam format tetap berdasarkan catatan siswa. Nama dan tanggal diisi backend. Nomor WA dan data akses tidak dikirim ke AI. Kegagalan tercatat dan draf bisa dilanjutkan manual. Generate ulang membutuhkan konfirmasi jika draf sudah diedit. |
+| 07 | Tampilkan draf dan status di Approval | 05, 06 | Staf yang berwenang dapat melihat sumber evaluasi, teks draf, wali dan tujuan kirim, serta mengedit atau mencoba generate ulang. Perubahan sumber atau tujuan meminta tinjauan ulang. |
+| 08 | Kirim teks secara manual lewat WAHA | 03, 07, keputusan penerima dan persetujuan | Server mengecek izin, versi approval, wali, dan persetujuan menerima laporan sebelum mengirim. Percobaan dicatat sebelum request. Klik ganda tidak mengirim ulang. Timeout dicatat sebagai status belum diketahui. |
+| 09 | Catat status dan riwayat pengiriman | 08 | Event `message.ack` yang terverifikasi dicocokkan dengan ID pesan. Event duplikat atau terlambat tidak menurunkan status. Retry tersedia setelah gagal terkonfirmasi. |
+| 10 | Aktifkan pengiriman otomatis dengan antrean tinjauan | 04–09 dan hasil uji internal draf AI | Hanya approval baru yang memenuhi syarat dikirim otomatis. Catatan ambigu, topik sensitif, hasil meragukan, atau penerima belum valid ditahan. Sebelum kirim, server memeriksa ulang mode, approval dan penerima. Draf lama tetap menunggu tinjauan. |
+| 11 | Uji ujung ke ujung dan rilis laporan teks | 08–10 | Uji Manual dan Otomatis untuk evaluasi privat dan kelompok ke nomor internal. Cakup hasil AI yang menyimpang, perubahan wali, approval batal, klik ganda, timeout, dan perubahan mode saat pekerjaan masih antre. |
+| 12 | Tambahkan kamera dan upload foto evaluasi | Setelah MVP teks | Foto divalidasi, disimpan sebagai WebP ke bucket privat `evaluation-photos`, dan path disimpan di jurnal. Guru bisa preview, ganti, atau hapus foto sebelum menyimpan. Atasan bisa melihat foto di Approval. |
+| 13 | Buat tautan laporan privat tanpa login | Setelah MVP teks dan keputusan akses wali | Publikasi mengunci isi versi yang dibagikan. Tautan kedaluwarsa atau dicabut berhenti memberi akses. Respons privat tidak masuk cache publik atau offline PWA. |
+| 14 | Bagikan foto yang sudah ditinjau | 12, 13, keputusan izin foto | Wali hanya melihat foto yang diizinkan untuk versi laporan itu. Uji WebP sebagai foto WhatsApp dengan caption dan gunakan JPEG saat kirim jika diperlukan. Uji juga kamera ditolak dan upload gagal. |
+| 15 | Tambahkan rekap bulanan per siswa | Alur per pertemuan stabil | Rekap mencakup jurnal yang disetujui pada bulan WIB yang dipilih. Jumlah sesi dihitung dari data dan kasus tanpa jurnal ditangani. Alur tinjauan dan pengiriman memakai mekanisme yang sama. |
+
+## Keputusan sebelum pengiriman
+
+- Tentukan peran yang bisa meninjau dan mengirim, termasuk batas cakupan siswa untuk tiap peran.
+- Tentukan aturan penerima. Pilihan awal yang diusulkan adalah satu wali utama terverifikasi yang sudah setuju menerima laporan WhatsApp.
+- Sepakati template pesan dan kasus yang wajib ditinjau. Uji hasil AI dengan contoh evaluasi yang beragam ke nomor internal sebelum mode Otomatis dipakai untuk wali.
+- Sebelum tahap lanjutan, sepakati izin berbagi foto dan syarat akses tautan laporan privat.
+
+## Uji WAHA dari aplikasi
+
+1. Jalankan WAHA dengan penyimpanan sesi persisten. Untuk lokal, gunakan port host lain jika Next.js sudah memakai port 3000. [WAHA Quick Start](https://waha.devlike.pro/docs/overview/quick-start/)
+2. Isi `WAHA_BASE_URL`, `WAHA_API_KEY`, `WAHA_SESSION`, dan `WAHA_TEST_PHONE` di environment server aplikasi. Nama sesi bawaan adalah `default`. Nomor uji adalah penerima internal dengan kode negara.
+3. Buka **Setting → WhatsApp** dengan izin **Kelola WhatsApp** (`whatsapp:manage`). Klik **Hubungkan WhatsApp**, lalu pindai QR melalui **Perangkat tertaut** di HP pengirim.
+4. Setelah terhubung, uji satu teks. Uji foto WebP dan opsi JPEG pada task 14. Cocokkan ID yang tampil di aplikasi dengan event `message.ack` di Event Monitor WAHA. Pada engine WEBJS, aktifkan `tagsEventsOn` untuk uji event ini. [Event Monitor WAHA](https://waha.devlike.pro/docs/how-to/dashboard/#event-monitor) · [Konfigurasi WEBJS](https://waha.devlike.pro/docs/engines/webjs/#session-config)
+
+Untuk production, gunakan alamat HTTPS WAHA yang dapat dijangkau Vercel, isi variabel di environment **Production**, lalu redeploy aplikasi.
+
+
+## Menjalankan draf AI
+
+Migrasi `47` mencatat satu pekerjaan per versi evaluasi yang disetujui. Setelah approval, server mencoba menjalankan antrean di latar belakang. Membuka draf juga bisa melanjutkan pekerjaan yang masih antre atau kehilangan lease. Di Vercel, set `CRON_SECRET` untuk pemulihan antrean melalui cron harian `/api/cron/report-drafts`.
+
+Untuk router yang kompatibel dengan `POST /chat/completions`, masukkan base URL dan model di **Setting → Pengaturan Aplikasi**. Gunakan domain HTTPS yang dapat dijangkau lewat IPv4 publik. Worker membaca base URL langsung dari `ai.report_generation.provider`. Pastikan penyedia itu diizinkan menerima catatan evaluasi. Key provider aktif dibaca dari field terenkripsi `ai.report_generation.api_key`. Key lama di Vault masih bisa dipakai. Set `AI_SETTINGS_ENCRYPTION_KEY` sebelum menyimpan key baru. Draf yang siap ditinjau bisa dikirim lewat WAHA.
+
+
+## Kirim laporan lewat WAHA
+
+Gunakan sesi WAHA yang terhubung. Di sesi itu, tambahkan webhook `message.ack` ke `https://<domain-aplikasi>/api/webhooks/waha` dengan `hmac.key` yang sama dengan `WAHA_WEBHOOK_SECRET` di environment server. Pada WEBJS, aktifkan `tagsEventsOn`. [Webhook WAHA](https://waha.devlike.pro/docs/how-to/events/#webhooks) · [Konfigurasi WEBJS](https://waha.devlike.pro/docs/engines/webjs/#session-config)
+
+Tujuan MVP adalah wali yang terhubung di profil siswa. Pemilik atau reviewer dengan izin `parents:update` bisa mencatat bahwa nomor itu sudah diverifikasi dan wali setuju menerima laporan. Simpan konfirmasi hanya setelah verifikasi dan persetujuan benar-benar dilakukan. Perubahan nomor mencabut konfirmasi. Reviewer dengan cakupan siswa dan izin approval bisa meninjau dan mengirim teks dari detail evaluasi.
+
+Mode Otomatis memakai versi mode dan tujuan saat approval. Untuk kirim setelah approval tanpa tombol Kirim, kegiatan dan perkembangan memakai kutipan utuh dari jurnal dan pemeriksaan sensitivitas harus lolos. Jika AI memparafrasekan jurnal yang lolos pemeriksaan, aplikasi dapat memakai catatan asli yang cukup singkat dan menambahkan saran umum. Saran di rumah memakai kutipan jurnal jika tersedia atau saran umum dari aplikasi. Hasil lain tetap bisa dikirim manual setelah ditinjau. Perubahan mode menghentikan pengiriman otomatis yang belum diambil untuk diserahkan ke WAHA. Status tidak terkonfirmasi diblokir dari retry untuk menghindari pesan ganda.

@@ -1,5 +1,6 @@
 'use client';
 
+import { isSessionLogLocked } from '@/lib/session-log-status';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Clock, FileText, Trash2, UserCheck, XCircle } from 'lucide-react';
@@ -64,10 +65,10 @@ export function needsGroupEvaluationRevision(attendance: PresensiItem) {
 function getEvaluationStatus(attendanceId: string | null, attendance?: PresensiItem): keyof typeof evaluationStatuses {
   if (!attendanceId) return 'absent';
   if (!attendance) return 'unknown';
+  if (isSessionLogLocked(attendance)) return 'approved';
   if (needsGroupEvaluationRevision(attendance)) return 'revision';
   if (attendance.status === 'Invalid') return 'rejected';
   if (!hasEvaluation(attendance.session_log)) return 'missing';
-  if (attendance.status === 'Valid' || attendance.status === 'ManualVerified') return 'approved';
   return 'pending';
 }
 

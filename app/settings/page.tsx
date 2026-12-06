@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { useAbility } from '@/hooks/useAbility';
 import { useRouter } from 'next/navigation';
 import {
   User, Mail, Phone, Lock, Save, LogOut, Edit3, X,
-  ShieldCheck, ChevronRight, ArrowLeft, Trash2, Globe, Key
+  MessageCircle, Settings, ShieldCheck, ChevronRight, ArrowLeft, Trash2, Globe, Key
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useLogoutMutation } from '@/hooks/queries/useAuthQueries';
@@ -19,6 +21,7 @@ import { ImageUpload } from '@/components/molecules/ImageUpload';
 
 export default function PengaturanPage() {
   const router = useRouter();
+  const { can } = useAbility();
   const { user, activeRole, setAuthUser } = useAuthStore();
   const { mutateAsync: signOut } = useLogoutMutation();
 
@@ -146,6 +149,20 @@ export default function PengaturanPage() {
       {/* VIEW 1: MY PROFILE & SETTINGS MENU LIST */}
       {activeForm === 'none' && (
         <div className="space-y-4 animate-in fade-in-50 duration-200">
+          {can('manage', 'settings') && (
+            <Link href="/settings/app" className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 font-semibold text-slate-900 hover:border-emerald-300">
+              <Settings size={20} className="text-emerald-700" />
+              Pengaturan Aplikasi
+              <ChevronRight size={18} className="ml-auto text-slate-400" />
+            </Link>
+          )}
+          {can('manage', 'whatsapp') && (
+            <Link href="/settings/whatsapp" className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 font-semibold text-slate-900 hover:border-emerald-300">
+              <MessageCircle size={20} className="text-emerald-700" />
+              WhatsApp
+              <ChevronRight size={18} className="ml-auto text-slate-400" />
+            </Link>
+          )}
           {/* Profile Header Summary Card */}
           <Card className="p-6 bg-white border border-slate-200 shadow-2xs rounded-3xl text-center space-y-4">
             <div className="relative inline-block mx-auto">

@@ -2,16 +2,15 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getCoreRowModel, useReactTable, type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import type { PaginationState } from '@tanstack/react-table';
+import { useGroupColumns } from './useGroupColumns';
 import { DataTable } from '@/components/molecules/DataTable';
-import { TablePagination } from '@/components/molecules/TablePagination';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { ApiResponse } from '@/lib/api-response';
 import { format } from 'date-fns';
-import { Trash2, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { Badge } from '@/components/atoms/Badge';
 import { Button } from '@/components/atoms/Button';
-import { Card } from '@/components/atoms/Card';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
@@ -49,66 +48,41 @@ export interface LearningGroup {
 
 type MemberChange = { action: 'add' } | { action: 'remove' | 'move'; member: GroupMember };
 
-export function GroupSchedules({ groups, students, canManage, onArchiveGroup, pagination, totalGroups, onPaginationChange }: {
+export function GroupSchedules({ groups, students, canManage, onArchiveGroup, pagination, totalGroups, onPaginationChange, loading, error }: {
   groups: LearningGroup[];
   students: SelectOption[];
   canManage: boolean;
   onArchiveGroup?: (group: LearningGroup) => void;
   pagination: PaginationState;
   totalGroups: number;
+  loading?: boolean;
+  error?: { message: string; onRetry: () => void };
   onPaginationChange: (pagination: PaginationState) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = groups.find((group) => group.id === selectedId);
-  const columns: ColumnDef<LearningGroup>[] = [
-    { accessorKey: 'title', header: 'Kelompok', cell: ({ row }) => <strong>{row.original.title}</strong> },
-    { accessorKey: 'teacher_name', header: 'Guru' },
-    {
-      id: 'schedule',
-      header: 'Jadwal',
-      cell: ({ row: { original: group } }) => group.weekly_slots.length ? group.weekly_slots.map((slot) => (
-        <div key={slot.day + slot.time} className="whitespace-nowrap">{slot.day}, {slot.time.slice(0, 5)} WIB</div>
-      )) : 'Belum dijadwalkan',
-    },
-    {
-      id: 'members',
-      header: 'Anggota saat ini',
-      cell: ({ row }) => row.original.students.filter((member) => member.active !== false).length,
-    },
-    {
-      id: 'actions',
-      header: 'Aksi',
-      cell: ({ row: { original: group } }) => (
-        <div className="flex flex-wrap justify-end gap-1">
-          <Button variant="outline" size="sm" onClick={() => setSelectedId(group.id)}>Lihat detail</Button>
-          {onArchiveGroup && (
-            <Button variant="ghost" size="sm" className="w-9 px-0 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-              title="Arsipkan kelompok" aria-label={`Arsipkan ${group.title}`} onClick={() => onArchiveGroup(group)}>
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      ),
-    },
-  ];
-  const table = useReactTable({
-    data: groups,
-    columns,
-    getRowId: (group) => group.id,
-    getCoreRowModel: getCoreRowModel(),
-    manualPagination: true,
-    rowCount: totalGroups,
-    state: { pagination },
-    onPaginationChange: (update) => onPaginationChange(typeof update === 'function' ? update(pagination) : update),
-  });
+  const columns = useGroupColumns(setSelectedId, onArchiveGroup);
 
   return (
     <>
-      <Card className="overflow-hidden p-0">
-        <DataTable table={table} emptyMessage="Belum ada kelompok untuk ditampilkan."
-          columnClasses={{ actions: { header: 'text-right' } }} />
-        <TablePagination table={table} />
-      </Card>
+      <DataTable
+        options={{
+          data: groups,
+          columns,
+          getRowId: (group) => group.id,
+          manualPagination: true,
+          rowCount: totalGroups,
+          state: { pagination },
+          onPaginationChange: (update) => onPaginationChange(typeof update === 'function' ? update(pagination) : update),
+        }}
+        loading={loading}
+        error={error}
+        cardClassName="overflow-hidden p-0"
+        emptyMessage="Belum ada kelompok untuk ditampilkan."
+        columnClasses={{ actions: { header: 'text-right' } }}
+        pagination
+        showRowNumbers
+      />
       {selected && <GroupDetails key={selected.id} group={selected} hasDestinations={totalGroups > 1}
         students={students} canManage={canManage} onClose={() => setSelectedId(null)} />}
     </>
