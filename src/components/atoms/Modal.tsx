@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -15,6 +15,7 @@ export interface ModalProps {
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | 'full';
   className?: string;
   showCloseButton?: boolean;
+  bottomSheet?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -27,7 +28,9 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidth = 'xl',
   className = '',
   showCloseButton = true,
+  bottomSheet = false,
 }) => {
+  const titleId = useId();
   // Prevent body scrolling when modal is open
   useEffect(() => {
     if (isOpen) {
@@ -55,22 +58,26 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-backdrop">
+    <div className={`fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-xs animate-backdrop ${bottomSheet ? '' : 'sm:items-center sm:p-4'}`}>
       {/* Backdrop Overlay Click to Close */}
       <div className="absolute inset-0" onClick={onClose} />
 
       {/* Modal (Desktop) / Bottom Sheet (Mobile) Container */}
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         className={twMerge(
           clsx(
-            'absolute sm:relative bottom-0 inset-x-0 sm:inset-auto w-full max-h-[92vh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-3xl rounded-b-none sm:rounded-2xl shadow-2xl border-t border-x border-b-0 sm:border border-slate-200 p-4 sm:p-6 pb-6 sm:pb-6 space-y-4 animate-bottom-sheet sm:animate-modal-desktop overflow-hidden shrink-0 transform-gpu mx-auto',
+            'absolute bottom-0 inset-x-0 w-full max-h-[92vh] flex flex-col bg-white rounded-t-3xl rounded-b-none shadow-2xl border-t border-x border-b-0 border-slate-200 p-4 pb-6 space-y-4 animate-bottom-sheet overflow-hidden shrink-0 transform-gpu mx-auto',
+            !bottomSheet && 'sm:relative sm:inset-auto sm:max-h-[90vh] sm:rounded-2xl sm:border sm:p-6 sm:animate-modal-desktop',
             maxWidthClasses[maxWidth],
             className
           )
         )}
       >
         {/* Mobile Drag Indicator Handle */}
-        <div className="w-12 h-1.5 bg-slate-300 rounded-full mx-auto sm:hidden mb-1 shrink-0" />
+        <div className={`mx-auto mb-1 h-1.5 w-12 shrink-0 rounded-full bg-slate-300 ${bottomSheet ? '' : 'sm:hidden'}`} />
 
         {/* Header */}
         {(title || showCloseButton) && (
@@ -83,7 +90,7 @@ export const Modal: React.FC<ModalProps> = ({
               )}
               <div className="min-w-0">
                 {title && (
-                  <h3 className="font-bold text-slate-900 text-sm sm:text-base leading-tight break-words sm:truncate">
+                  <h3 id={titleId} className="font-bold text-slate-900 text-sm sm:text-base leading-tight break-words sm:truncate">
                     {title}
                   </h3>
                 )}

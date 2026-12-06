@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   ClipboardCheck,
   CheckCircle2,
   XCircle,
   Clock,
-  Search,
-  Filter,
   Eye,
   Check,
   X,
@@ -19,7 +17,6 @@ import {
   RotateCcw,
   Sparkles,
   ShieldCheck,
-  ChevronRight,
   MessageSquare,
   AlertCircle,
   Edit3,
@@ -43,15 +40,24 @@ import { Button } from '@/components/atoms/Button';
 import { Checkbox } from '@/components/atoms/Checkbox';
 import { Badge } from '@/components/atoms/Badge';
 import { Avatar } from '@/components/atoms/Avatar';
-import { Input } from '@/components/atoms/Input';
-import { Select } from '@/components/atoms/Select';
 import { Modal } from '@/components/atoms/Modal';
-import { DatePicker } from '@/components/atoms/DatePicker';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
+import { ListFilters } from '@/components/molecules/ListToolbar';
+import { SearchInput } from '@/components/molecules/SearchInput';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
 import { format } from 'date-fns';
 import { formatRupiah } from '@/utils/formatters';
 import { id as localeID } from 'date-fns/locale';
+
+const approvalStatusOptions = [
+  { value: 'pending', label: 'Menunggu ACC' },
+  { value: 'revision', label: 'Perlu Revisi' },
+  { value: 'valid', label: 'Disetujui (Valid)' },
+  { value: 'invalid', label: 'Ditolak (Invalid)' },
+  { value: 'all', label: 'Semua Sesi' },
+] as const;
+
+type ApprovalStatus = (typeof approvalStatusOptions)[number]['value'];
 
 function JournalContent({ text, fallback }: { text?: string; fallback: string }) {
   if (text && /<[a-z][\s\S]*>/i.test(text)) {
@@ -219,7 +225,7 @@ export default function ApprovalEvaluasiPage() {
   const hasApprovePrivilege = can('approve', 'attendance');
 
   // Filter State
-  const [activeTab, setActiveTab] = useState<'pending' | 'revision' | 'valid' | 'invalid' | 'all'>('pending');
+  const [activeTab, setActiveTab] = useState<ApprovalStatus>('pending');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit' }).format(new Date());
   });
@@ -247,7 +253,6 @@ export default function ApprovalEvaluasiPage() {
   const [rejectNotes, setRejectNotes] = useState('');
 
   const rawList = approvalResponse?.data || [];
-  const counts = approvalResponse?.counts ?? { pending: 0, revision: 0, valid: 0, invalid: 0, total: 0 };
   const search = searchQuery.toLowerCase().trim();
   const displayList = search ? rawList.filter((item) => {
     if (item.teacher.name.toLowerCase().includes(search)) return true;
@@ -310,7 +315,8 @@ export default function ApprovalEvaluasiPage() {
     );
   }
 
-  const monthLabel = format(new Date(`${selectedMonth}-01`), 'MMMM yyyy');
+  const month = new Date(`${selectedMonth}-01T00:00:00`);
+  const monthLabel = format(month, 'MMMM yyyy');
 
   return (
     <div className="space-y-3.5">
@@ -350,149 +356,48 @@ export default function ApprovalEvaluasiPage() {
           </Button>
         </div>
 
-        {/* 2. KPI / Metrics Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5 pt-1">
-          <button
-            onClick={() => setActiveTab('pending')}
-            className={`p-2.5 sm:p-3 rounded-xl border text-left transition cursor-pointer ${
-              activeTab === 'pending'
-                ? 'bg-amber-50/90 border-amber-300 shadow-xs'
-                : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-amber-800">Menunggu ACC</span>
-              <Clock className="w-4 h-4 text-amber-600" />
-            </div>
-            <div className="text-xl font-extrabold text-amber-900 mt-1 font-mono">
-              {counts.pending}
-            </div>
-            <span className="text-[10px] text-amber-700">Butuh tindakan review</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('revision')}
-            className={`p-2.5 sm:p-3 rounded-xl border text-left transition cursor-pointer ${
-              activeTab === 'revision'
-                ? 'bg-orange-50/90 border-orange-300 shadow-xs'
-                : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-orange-800">Perlu Revisi</span>
-              <AlertCircle className="w-4 h-4 text-orange-600" />
-            </div>
-            <div className="text-xl font-extrabold text-orange-900 mt-1 font-mono">
-              {counts.revision}
-            </div>
-            <span className="text-[10px] text-orange-700">Diberi catatan revisi</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('valid')}
-            className={`p-2.5 sm:p-3 rounded-xl border text-left transition cursor-pointer ${
-              activeTab === 'valid'
-                ? 'bg-emerald-50/90 border-emerald-300 shadow-xs'
-                : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-emerald-800">Disetujui (Valid)</span>
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-xl font-extrabold text-emerald-900 mt-1 font-mono">
-              {counts.valid}
-            </div>
-            <span className="text-[10px] text-emerald-700">Laporan telah ditinjau</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('invalid')}
-            className={`p-2.5 sm:p-3 rounded-xl border text-left transition cursor-pointer ${
-              activeTab === 'invalid'
-                ? 'bg-rose-50/90 border-rose-300 shadow-xs'
-                : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-rose-800">Ditolak (Invalid)</span>
-              <XCircle className="w-4 h-4 text-rose-600" />
-            </div>
-            <div className="text-xl font-extrabold text-rose-900 mt-1 font-mono">
-              {counts.invalid}
-            </div>
-            <span className="text-[10px] text-rose-700">Tidak sah / hangus</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('all')}
-            className={`p-2.5 sm:p-3 rounded-xl border text-left transition cursor-pointer col-span-2 sm:col-span-1 ${
-              activeTab === 'all'
-                ? 'bg-slate-200/80 border-slate-400 shadow-xs'
-                : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-700">Semua Sesi</span>
-              <FileText className="w-4 h-4 text-slate-500" />
-            </div>
-            <div className="flex items-baseline justify-between sm:block mt-1">
-              <div className="text-xl font-extrabold text-slate-900 font-mono">
-                {counts.total}
-              </div>
-              <span className="text-[10px] text-slate-500">Total di periode ini</span>
-            </div>
-          </button>
-        </div>
-
-        {/* 3. Toolbar Filters (Search, Month, Teacher) */}
-        <div className="pt-2 border-t border-slate-100">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full">
-            <div className="w-full sm:flex-1">
-              <Input
-                icon={Search}
-                placeholder="Cari guru, siswa, kelas, atau materi..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            <div className={`grid ${isOwner ? 'grid-cols-2' : 'grid-cols-1'} sm:flex sm:items-center gap-2 w-full sm:w-auto`}>
-              <div className="w-full sm:w-44">
-                <DatePicker
-                  mode="month"
-                  value={selectedMonth}
-                  onChange={(d) => setSelectedMonth(format(d, 'yyyy-MM'))}
-                  placeholder="Pilih Bulan"
-                />
-              </div>
-
-              {isOwner && (
-                <div className="w-full sm:w-56">
-                  <Select
-                    options={[
-                      { label: 'Semua Guru Pengajar', value: 'all' },
-                      ...teachers.map((t) => ({ label: t.name, value: t.id }))
-                    ]}
-                    value={selectedTeacherId}
-                    onChange={(val) => setSelectedTeacherId(val || 'all')}
-                    isSearchable
-                    isClearable={false}
-                    disabled={teacherOptionsLoading || Boolean(teacherOptionsError)}
-                  />
-                  {teacherOptionsError && (
-                    <div role="alert" className="mt-1 text-xs text-rose-700">
-                      {teacherOptionsError.message}{' '}
-                      <button type="button" onClick={() => void refetchTeacherOptions()} className="underline">
-                        Coba lagi
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SearchInput placeholder="Cari guru, siswa, kelas, atau materi..." onSearch={setSearchQuery} />
           </div>
+          <ListFilters
+            compactFilters="icon"
+            selectFilter={{
+              label: 'Status evaluasi',
+              options: [...approvalStatusOptions],
+              value: activeTab,
+              clearable: false,
+              onChange: (value) => {
+                const status = approvalStatusOptions.find((option) => option.value === value);
+                if (status) setActiveTab(status.value);
+              },
+            }}
+            monthFilter={{
+              value: month,
+              onChange: (date) => setSelectedMonth(format(date, 'yyyy-MM')),
+            }}
+            additionalFilters={isOwner ? [{
+              label: 'Guru pengajar',
+              options: [
+                { label: 'Semua Guru Pengajar', value: 'all' },
+                ...teachers.map((teacher) => ({ label: teacher.name, value: teacher.id })),
+              ],
+              value: selectedTeacherId,
+              onChange: setSelectedTeacherId,
+              searchable: true,
+              clearable: false,
+              disabled: teacherOptionsLoading || Boolean(teacherOptionsError),
+            }] : undefined}
+          />
         </div>
+        {isOwner && teacherOptionsError && (
+          <div role="alert" className="text-xs text-rose-700">
+            {teacherOptionsError.message}{' '}
+            <button type="button" onClick={() => void refetchTeacherOptions()} className="underline">
+              Coba lagi
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 4. Table Data & Cards */}
@@ -1219,7 +1124,7 @@ export default function ApprovalEvaluasiPage() {
                 Tutup
               </Button>
 
-              <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex w-full items-center gap-2 sm:w-auto [&>button]:min-w-0 [&>button]:flex-1 sm:[&>button]:flex-none">
                 {detailModalItem.status !== 'Invalid' && (
                   <Button
                     variant="outline"

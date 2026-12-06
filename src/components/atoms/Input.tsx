@@ -133,6 +133,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(({
         className={twMerge(
           clsx(
             'w-full h-9 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs text-slate-900 shadow-2xs placeholder:text-slate-400 transition duration-150 ease-in-out focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20',
+            'disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:shadow-none',
             (isCurrencyType || isNumberType) && 'font-mono font-semibold',
             Icon && 'pl-10',
             (isPasswordType || showClearButton) && 'pr-9',

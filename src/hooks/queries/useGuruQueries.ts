@@ -110,6 +110,18 @@ export function useGuruListQuery({ page, pageSize, search, sortBy, sortOrder, en
   });
 }
 
+export type TeacherHonorEntry = {
+  id: string;
+  date: string;
+  status: string;
+  kind: 'private' | 'group';
+  student_name: string;
+  check_in: string;
+  check_out?: string;
+  duration_minutes?: number;
+  honor_amount?: number | null;
+};
+
 type GuruDetail = {
   teacher: Pick<TeacherItem, 'id' | 'name' | 'email' | 'phone' | 'session_rate' | 'photo_url' | 'avatar_url' | 'subjects' | 'status'>;
   attendance: { id: string; date: string; status: string }[];
@@ -123,7 +135,7 @@ type GuruDetail = {
     notes: string;
     avatar_url: string;
   }[];
-  honor_entries: { id: string; date: string; status: string; honor_amount?: number | null }[];
+  honor_entries: TeacherHonorEntry[];
   payroll: {
     status: string;
     total_sessions: number;
@@ -190,6 +202,10 @@ type TeacherPayrollRow = {
   total_pay: number;
   missing_rate_sessions: number;
   status: keyof typeof payrollStatusToUi;
+};
+
+export type TeacherPayrollItem = Omit<TeacherPayrollRow, 'status'> & {
+  status: (typeof payrollStatusToUi)[keyof typeof payrollStatusToUi];
 };
 
 type TeacherPayrollMeta = {

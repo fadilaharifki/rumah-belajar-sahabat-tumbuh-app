@@ -11,6 +11,7 @@ type TableSelection<TData> = {
   getId: (row: TData) => string;
   getLabel?: (row: TData) => string;
   selectAllLabel?: string;
+  toggleOnRowClick?: boolean;
   selectedRowClassName?: string;
 };
 
@@ -132,7 +133,8 @@ function DataTableContent<TData>({
               return (
                 <tr
                   key={row.id}
-                  onClick={selectionId !== undefined ? () => toggleSelection([selectionId]) : onRowClick && (() => onRowClick(row.original))}
+                  onClick={selectionId !== undefined && selection?.toggleOnRowClick !== false
+                    ? () => toggleSelection([selectionId]) : onRowClick && (() => onRowClick(row.original))}
                   className={selected ? rowClassName + ' ' + (selection?.selectedRowClassName ?? 'bg-emerald-50/60') : rowClassName}
                 >
                   {selection && selectionId !== undefined && (

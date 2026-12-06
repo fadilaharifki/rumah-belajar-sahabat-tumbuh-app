@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CalendarDays, Plus, Edit3, Trash2, Clock, UserCheck, GraduationCap, X, AlertTriangle
+  CalendarDays, Edit3, Trash2, Clock, GraduationCap, X, AlertTriangle
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
@@ -26,6 +26,7 @@ import { Select } from '@/components/atoms/Select';
 import { TimePicker } from '@/components/atoms/TimePicker';
 import { Modal } from '@/components/atoms/Modal';
 import { RadioGroup } from '@/components/atoms/RadioGroup';
+import { ListToolbar } from '@/components/molecules/ListToolbar';
 import { Skeleton } from '@/components/atoms/Skeleton';
 import { toast } from '@/stores/useToastStore';
 import { formatRupiah } from '@/utils/formatters';
@@ -327,103 +328,56 @@ export default function SchedulePage() {
 
   return (
     <div className="space-y-3">
-      {/* Integrated Ultra-Efficient Header & Filter Toolbar */}
-      <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5">
-        {/* Top Header Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
-              <CalendarDays className="w-4 h-4" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                {user?.role === 'teacher' ? `Jadwal Mengajar — ${currentTeacher?.name || user?.full_name}` : 'Jadwal Belajar Siswa & Guru'}
-              </h1>
-              <p className="text-xs text-slate-500 font-medium hidden sm:block">
-                {user?.role === 'teacher'
-                  ? 'Alokasi waktu bimbingan belajar Anda per hari, siswa bimbingan, dan ruangan kelas.'
-                  : user?.role === 'parent'
-                    ? 'Jadwal sesi belajar putra/putri Anda bersama guru pendamping.'
-                    : 'Atur alokasi waktu bimbingan per hari, guru pendamping, dan ruangan kelas.'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 ml-auto">
-            {/* Filter by Teacher for Admin/Staff */}
-            {(user?.role === 'admin' || user?.role === 'staff') && (
-              <div className="w-44 sm:w-52">
-                <Select
-                  options={[
-                    { label: 'Semua Guru Pengajar', value: 'all' },
-                    ...teachers.map((t) => ({ label: t.name, value: t.id }))
-                  ]}
-                  value={adminTeacherFilter}
-                  onChange={(val) => setAdminTeacherFilter(val || 'all')}
-                  isSearchable
-                  isClearable={false}
-                />
-              </div>
-            )}
-
-            {user?.role === 'teacher' && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold border border-emerald-200">
-                <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span className="truncate max-w-[150px]">{currentTeacher?.name || user?.full_name}</span>
-              </div>
-            )}
-
-            {canCreateSchedule && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  if (user?.role === 'teacher' && currentTeacherId) {
-                    setJTeacherId(currentTeacherId);
-                  }
-                  setCategory('private');
-                  setGroupId('');
-                  setGroupDay(daysList[0]);
-                  setGroupTime('');
-                  createGroupMutation.reset();
-                  setIsFormOpen(true);
-                }}
-                className="shadow-xs text-xs font-bold h-9 px-4 rounded-xl"
-              >
-                <Plus className="w-3.5 h-3.5 mr-1 text-amber-300" /> Tambah Jadwal
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="overflow-x-auto scrollbar-none flex items-center gap-1.5 w-full">
-          <button
-            onClick={() => setActiveDayFilter('Semua')}
-            className={`px-3 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${activeDayFilter === 'Semua'
-                ? 'bg-emerald-600 text-amber-300 shadow-2xs'
-                : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
-              }`}
-          >
-            Semua Hari ({roleFilteredSchedules.length + visibleGroupSchedules.length})
-          </button>
-          {daysList.map((day) => {
-            const count = (scheduleByDay[day]?.length ?? 0) + (groupSchedulesByDay[day]?.length ?? 0);
-            const isActive = activeDayFilter === day;
-            return (
-              <button
-                key={day}
-                onClick={() => setActiveDayFilter(day)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${isActive
-                    ? 'bg-emerald-600 text-amber-300 shadow-2xs'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
-                  }`}
-              >
-                {day} ({count})
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <ListToolbar
+        title={user?.role === 'teacher'
+          ? `Jadwal Mengajar — ${currentTeacher?.name || user?.full_name}`
+          : 'Jadwal Belajar Siswa & Guru'}
+        description={user?.role === 'teacher'
+          ? 'Alokasi waktu bimbingan belajar Anda per hari, siswa bimbingan, dan ruangan kelas.'
+          : user?.role === 'parent'
+            ? 'Jadwal sesi belajar putra/putri Anda bersama guru pendamping.'
+            : 'Atur alokasi waktu bimbingan per hari, guru pendamping, dan ruangan kelas.'}
+        icon={CalendarDays}
+        compactFilters="mobile-icon"
+        selectFilter={{
+          label: 'Hari',
+          options: [
+            { label: `Semua Hari (${roleFilteredSchedules.length + visibleGroupSchedules.length})`, value: 'Semua' },
+            ...daysList.map((day) => {
+              const count = (scheduleByDay[day]?.length ?? 0) + (groupSchedulesByDay[day]?.length ?? 0);
+              return { label: `${day} (${count})`, value: day };
+            }),
+          ],
+          value: activeDayFilter,
+          clearable: false,
+          onChange: setActiveDayFilter,
+        }}
+        additionalFilters={user?.role === 'admin' || user?.role === 'staff' ? [{
+          label: 'Guru pengajar',
+          options: [
+            { label: 'Semua Guru Pengajar', value: 'all' },
+            ...teachers.map((teacher) => ({ label: teacher.name, value: teacher.id })),
+          ],
+          value: adminTeacherFilter,
+          onChange: setAdminTeacherFilter,
+          searchable: true,
+          clearable: false,
+        }] : undefined}
+        addAction={canCreateSchedule ? {
+          label: 'Tambah Jadwal',
+          onClick: () => {
+            if (user?.role === 'teacher' && currentTeacherId) {
+              setJTeacherId(currentTeacherId);
+            }
+            setCategory('private');
+            setGroupId('');
+            setGroupDay(daysList[0]);
+            setGroupTime('');
+            createGroupMutation.reset();
+            setIsFormOpen(true);
+          },
+        } : undefined}
+      />
 
       <Modal
         isOpen={isFormOpen && canCreateSchedule}

@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { apiError, apiPaginated, apiSuccess, readPagination } from '@/lib/api-response';
 import { getDatabase } from '@/lib/database';
 import { runReportDraftsSafely } from '@/lib/learning-report-drafts';
-import { runSession } from '../../attendance/shared';
+import { isDate, runSession } from '../../attendance/shared';
 import { isId } from '../../attendance/group';
 import { reportPermission, reportTeacherScope } from '../../approval/reports/scope';
 
@@ -17,11 +17,18 @@ function eligibleJournals(userId: string) {
   `;
 }
 
+function readDateRange(from: unknown, to: unknown) {
+  if (from == null && to == null) return sql.empty();
+  if (!isDate(from) || !isDate(to) || from > to) return null;
+  return sql`and j.session_date between ${from}::date and ${to}::date`;
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const studentId = params.get('studentId');
   const pagination = readPagination(params);
-  if (!pagination || (studentId !== null && !isId(studentId))) {
+  const dateRange = readDateRange(params.get('from'), params.get('to'));
+  if (!pagination || !dateRange || (studentId !== null && !isId(studentId))) {
     return apiError('VALIDATION_ERROR', 'Invalid summary filters.');
   }
 
@@ -41,7 +48,7 @@ export async function GET(request: Request) {
       return apiSuccess(Array.from(students));
     }
     const [{ total }] = await tx.execute<{ total: number }>(sql`
-      select count(*)::int as total ${source} and j.student_id = ${studentId}
+      select count(*)::int as total ${source} and j.student_id = ${studentId} ${dateRange}
     `);
     const journals = await tx.execute(sql`
       select j.id, j.session_number, j.session_date::text, t.name as teacher_name,
@@ -51,7 +58,7 @@ export async function GET(request: Request) {
             or (r.report_type = 'summary' and r.source_session_log_ids @> array[j.id]))
             and d.status in ('sent', 'delivered', 'read')
         ) as reported
-      ${source} and j.student_id = ${studentId}
+      ${source} and j.student_id = ${studentId} ${dateRange}
       order by j.session_date desc, j.session_number desc, j.id
       limit ${pagination.pageSize} offset ${pagination.offset}
     `);
@@ -69,6 +76,8 @@ export async function POST(request: Request) {
   const input = await request.json().catch(() => null);
   const ids = input?.journalIds;
   const studentId = input?.studentId;
+  const dateRange = readDateRange(input?.from, input?.to);
+  if (!dateRange) return apiError('VALIDATION_ERROR', 'Select a valid date range.');
   if (!isId(studentId) || !Array.isArray(ids) || ids.length < 2 || ids.length > 10 ||
       !ids.every(isId) || new Set(ids.map((id: string) => id.toLowerCase())).size !== ids.length) {
     return apiError('VALIDATION_ERROR', 'Select between two and ten different journals for one student.');
@@ -79,7 +88,7 @@ export async function POST(request: Request) {
   const response = await runSession((_, userId) => getDatabase().transaction(async (tx) => {
     const journals = await tx.execute<{ actor_id: string }>(sql`
       select u.id as actor_id ${eligibleJournals(userId)}
-      and j.student_id = ${studentId} and j.id = any(${selected})
+      and j.student_id = ${studentId} and j.id = any(${selected}) ${dateRange}
       order by j.id for share of j
     `);
     if (journals.length !== ids.length) {
