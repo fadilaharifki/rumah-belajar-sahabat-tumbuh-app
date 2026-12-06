@@ -1,3 +1,5 @@
+import { after } from 'next/server';
+import { runReportDraftsSafely } from '@/lib/learning-report-drafts';
 import { apiError, apiSuccess } from '@/lib/api-response';
 import { attendanceException, isDate, runSession } from './shared';
 
@@ -87,7 +89,9 @@ export async function updateGroupMeeting(body: Record<string, unknown>) {
       const { data, error } = await client.rpc('review_group_evaluations', {
         target_meeting: id, target_attendances: attendanceIds, review_status: status, review_notes: notes ?? null
       });
-      return error ? attendanceException(error) : apiSuccess({ updated: data });
+      if (error) return attendanceException(error);
+      if (status === 'Valid') after(() => runReportDraftsSafely());
+      return apiSuccess({ updated: data });
     }
     return apiError('VALIDATION_ERROR', 'Select attendees or provide an evaluation action.');
   });

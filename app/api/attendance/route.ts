@@ -4,6 +4,8 @@ import { apiError, apiPaginated, apiSuccess, readPagination } from '@/lib/api-re
 import { createGroupMeeting, isId, isMonth, listGroupMeetings, updateGroupMeeting } from './group';
 import { attendanceScope, can, isDate, isTime, readBody, runAttendance } from './shared';
 
+export const maxDuration = 60;
+
 const attendanceJoins = sql`
   left join public.teachers t on t.id = a.teacher_id
   left join public.students st on st.id = a.student_id

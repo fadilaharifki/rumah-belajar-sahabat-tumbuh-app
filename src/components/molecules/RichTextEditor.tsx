@@ -18,7 +18,7 @@ import { Button } from '../atoms/Button';
 
 export interface RichTextEditorProps {
   value: string;
-  onChange: (html: string) => void;
+  onChange?: (html: string) => void;
   placeholder?: string;
   readOnly?: boolean;
   minHeight?: string;
@@ -55,7 +55,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       const html = editor.getHTML();
       // If editor only has empty paragraph <p></p>, pass empty string
       const cleanHtml = html === '<p></p>' ? '' : html;
-      onChange(cleanHtml);
+      if (!readOnly) onChange?.(cleanHtml);
     },
     editorProps: {
       attributes: {

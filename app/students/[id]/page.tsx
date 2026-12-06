@@ -186,6 +186,20 @@ export default function DetailSiswaPage() {
 
   return (
     <div className="space-y-3.5 max-w-5xl mx-auto px-1 sm:px-0">
+      {can('read', 'report_deliveries') && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button size="sm" variant="outline"
+            onClick={() => router.push(`/report-deliveries?studentId=${encodeURIComponent(studentId)}&tab=history`)}>
+            Riwayat Laporan
+          </Button>
+          {can('manage', 'report_deliveries') && (
+            <Button size="sm" variant="outline"
+              onClick={() => router.push(`/report-deliveries?studentId=${encodeURIComponent(studentId)}&createSummary=1`)}>
+              Buat Rangkuman
+            </Button>
+          )}
+        </div>
+      )}
       {/* UNIFIED SINGLE-CARD STUDENT PROFILE HEADER & TOOLBAR CONTAINER */}
       <div className="bg-white border border-slate-200/90 shadow-2xs rounded-2xl p-2.5 sm:p-3.5 space-y-2 sm:space-y-3">
         {/* ROW 1: STUDENT PROFILE HEADER + ACTION BUTTON (+ HASIL BELAJAR) */}

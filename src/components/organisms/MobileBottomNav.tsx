@@ -3,13 +3,13 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { 
-  LayoutDashboard, 
-  CalendarDays, 
-  Camera, 
-  GraduationCap, 
-  Settings, 
-  UserCheck, 
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Camera,
+  GraduationCap,
+  Settings,
+  UserCheck,
   HeartHandshake,
   Users,
   Calculator,
@@ -80,13 +80,12 @@ export const MobileBottomNav: React.FC = () => {
       {/* Precision 5-Column Equal Grid Container */}
       <div className="max-w-sm mx-auto bg-white/95 backdrop-blur-md rounded-full border border-slate-200/90 shadow-2xl px-2 py-2 pointer-events-auto relative">
         <div className="grid grid-cols-5 items-center justify-items-center text-center relative">
-          
+
           {/* Item 1: Beranda */}
           <Link
             href={slot1.href}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${
-              isSlot1Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
-            }`}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${isSlot1Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
+              }`}
           >
             <Slot1Icon className="w-5 h-5 mx-auto" />
             <span className="text-[10px] tracking-tight mt-0.5 font-semibold block w-full text-center">{slot1.label}</span>
@@ -96,9 +95,8 @@ export const MobileBottomNav: React.FC = () => {
           {/* Item 2: Dynamic Primary Shortcut (e.g. Guru / Jadwal) */}
           <Link
             href={slot2.href}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${
-              isSlot2Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
-            }`}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${isSlot2Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
+              }`}
           >
             <Slot2Icon className="w-5 h-5 mx-auto" />
             <span className="text-[10px] tracking-tight mt-0.5 font-semibold block w-full text-center">{slot2.label}</span>
@@ -109,9 +107,8 @@ export const MobileBottomNav: React.FC = () => {
           <div className="flex flex-col items-center justify-center relative -top-6 w-full">
             <Link
               href="/attendance"
-              className={`w-13 h-13 rounded-full bg-emerald-600 text-amber-300 flex items-center justify-center shadow-xl shadow-emerald-600/40 border-4 border-white ring-4 ring-slate-50 transition transform active:scale-95 hover:scale-110 mx-auto ${
-                isSlot3Active ? 'bg-emerald-700 ring-emerald-300' : ''
-              }`}
+              className={`w-13 h-13 rounded-full bg-emerald-600 text-amber-300 flex items-center justify-center shadow-xl shadow-emerald-600/40 border-4 border-white ring-4 ring-slate-50 transition transform active:scale-95 hover:scale-110 mx-auto ${isSlot3Active ? 'bg-emerald-700 ring-emerald-300' : ''
+                }`}
               title="Presensi Check-In"
             >
               <Camera className="w-6 h-6 animate-pulse" />
@@ -121,9 +118,8 @@ export const MobileBottomNav: React.FC = () => {
           {/* Item 4: Dynamic Secondary Shortcut (e.g. Siswa / Wali / Staff) */}
           <Link
             href={slot4.href}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${
-              isSlot4Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
-            }`}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${isSlot4Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
+              }`}
           >
             <Slot4Icon className="w-5 h-5 mx-auto" />
             <span className="text-[10px] tracking-tight mt-0.5 font-semibold block w-full text-center">{slot4.label}</span>
@@ -133,9 +129,8 @@ export const MobileBottomNav: React.FC = () => {
           {/* Item 5: Akun */}
           <Link
             href={slot5.href}
-            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${
-              isSlot5Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
-            }`}
+            className={`flex flex-col items-center justify-center py-1 px-1 rounded-2xl w-full transition duration-150 ${isSlot5Active ? 'text-emerald-700 font-semibold scale-105' : 'text-slate-500 hover:text-slate-700 font-medium'
+              }`}
           >
             <Slot5Icon className="w-5 h-5 mx-auto" />
             <span className="text-[10px] tracking-tight mt-0.5 font-semibold block w-full text-center">{slot5.label}</span>

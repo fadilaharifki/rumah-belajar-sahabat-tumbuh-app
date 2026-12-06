@@ -13,6 +13,7 @@ import {
   UserCheck,
   HeartHandshake,
   Settings,
+  MessageCircle,
   UserCog,
   Camera,
   ClipboardCheck,
@@ -32,6 +33,7 @@ type NavigationSection = {
     href: string;
     icon: LucideIcon;
     isVisible: boolean;
+    exact?: boolean;
   }[];
 };
 
@@ -44,8 +46,8 @@ export const Sidebar: React.FC = () => {
 
   const canApprove = can('approve', 'attendance');
 
-  const isRouteActive = (currentPath: string, href: string) => {
-    if (href === '/') return currentPath === '/';
+  const isRouteActive = (currentPath: string, { href, exact }: NavigationSection['items'][number]) => {
+    if (exact || href === '/') return currentPath === href;
     return currentPath === href || currentPath.startsWith(href + '/');
   };
 
@@ -62,6 +64,7 @@ export const Sidebar: React.FC = () => {
         { name: 'Jadwal Ngajar', href: '/schedules', icon: CalendarDays, isVisible: can('read', 'schedules') },
         { name: 'Presensi Check-In', href: '/attendance', icon: Camera, isVisible: can('read', 'attendance') },
         { name: 'Approval Evaluasi', href: '/approval', icon: ClipboardCheck, isVisible: canApprove },
+        { name: 'Pengiriman Laporan', href: '/report-deliveries', icon: MessageCircle, isVisible: can('read', 'report_deliveries') },
       ],
     },
     {
@@ -88,9 +91,11 @@ export const Sidebar: React.FC = () => {
       ],
     },
     {
-      label: 'Akun',
+      label: 'Setting',
       items: [
-        { name: 'Pengaturan Profil', href: '/settings', icon: Settings, isVisible: true },
+        { name: 'Pengaturan Profil', href: '/settings', icon: Settings, isVisible: true, exact: true },
+        { name: 'Pengaturan Aplikasi', href: '/settings/app', icon: Settings, isVisible: can('manage', 'settings') },
+        { name: 'WhatsApp', href: '/settings/whatsapp', icon: MessageCircle, isVisible: can('manage', 'whatsapp') },
       ],
     },
   ];
@@ -148,7 +153,7 @@ export const Sidebar: React.FC = () => {
           <nav aria-label="Navigasi utama" className="space-y-3">
             {visibleSections.map(({ label, items }, index) => {
               const isOpen = !label || isSidebarCollapsed || Boolean(openSections[label]);
-              const hasActiveRoute = items.some((item) => isRouteActive(pathname, item.href));
+              const hasActiveRoute = items.some((item) => isRouteActive(pathname, item));
               const sectionId = `sidebar-section-${items[0].href.slice(1)}`;
               return (
                 <div
@@ -163,17 +168,17 @@ export const Sidebar: React.FC = () => {
                     <div inert={isSidebarCollapsed} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out motion-reduce:transition-none ${isSidebarCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}>
                       <div className="min-h-0 overflow-hidden">
                         <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-controls={sectionId}
-                            onClick={() => setOpenSections((current) => ({
-                              ...current,
-                              [label]: !current[label],
-                            }))}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-100 ${hasActiveRoute ? 'text-emerald-700' : 'text-slate-500'}`}
-                          >
-                            {label}
-                            <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${isOpen ? '' : '-rotate-90'}`} />
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={sectionId}
+                          onClick={() => setOpenSections((current) => ({
+                            ...current,
+                            [label]: !current[label],
+                          }))}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-slate-100 ${hasActiveRoute ? 'text-emerald-700' : 'text-slate-500'}`}
+                        >
+                          {label}
+                          <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${isOpen ? '' : '-rotate-90'}`} />
                         </button>
                       </div>
                     </div>
@@ -184,7 +189,7 @@ export const Sidebar: React.FC = () => {
 
                       {items.map((item) => {
                         const Icon = item.icon;
-                        const isActive = isRouteActive(pathname, item.href);
+                        const isActive = isRouteActive(pathname, item);
                         return (
                           <Link
                             key={item.href}

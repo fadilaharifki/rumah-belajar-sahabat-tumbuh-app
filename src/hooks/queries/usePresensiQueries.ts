@@ -270,45 +270,6 @@ export function useManualVerifyMutation() {
   });
 }
 
-// Approval Mutation by Supervisor / Pemilik
-export function useApprovalPresensiMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      id,
-      status,
-      approval_notes
-    }: {
-      id: string;
-      status: 'Valid' | 'Invalid' | 'PendingApproval';
-      approval_notes?: string;
-    }) => {
-      const res = await fetch(`/api/attendance/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, approval_notes })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error?.message || 'Gagal memproses approval laporan');
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: PRESENSI_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ['presensi-infinite'] });
-      queryClient.invalidateQueries({ queryKey: ['guru-detail'] });
-      queryClient.invalidateQueries({ queryKey: ['payroll'] });
-      queryClient.invalidateQueries({ queryKey: ['approval-list'] });
-      queryClient.invalidateQueries({ queryKey: ['group-meetings'] });
-      toast.success('Status laporan evaluasi berhasil diperbarui!');
-    },
-    onError: (err: any) => {
-      toast.error(err.message || 'Gagal memproses approval!');
-    }
-  });
-}
-
 // Delete Attendance Record Mutation
 export function useDeletePresensiMutation(category: 'private' | 'group' = 'private') {
   const queryClient = useQueryClient();

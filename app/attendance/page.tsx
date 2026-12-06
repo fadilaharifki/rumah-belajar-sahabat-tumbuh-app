@@ -1,7 +1,8 @@
 'use client';
 
+import { isSessionLogLocked } from '@/lib/session-log-status';
 import React, { Suspense, useState, useEffect, useSyncExternalStore } from 'react';
-import { CheckCircle2, Clock, ShieldCheck, FileText, AlertTriangle, X, Check, AlertCircle, Edit3, Calendar, Hash, Sparkles, Filter, Camera, BookOpen } from 'lucide-react';
+import { CheckCircle2, Clock, ShieldCheck, FileText, AlertTriangle, AlertCircle, Edit3, Hash, Sparkles, Camera, BookOpen } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
@@ -9,28 +10,34 @@ import {
   useInfinitePresensiQuery,
   useSubmitSessionLogMutation,
   useManualVerifyMutation,
-  useApprovalPresensiMutation,
   useDeletePresensiMutation,
   type GroupMeeting,
   type PresensiItem
 } from '@/hooks/queries/usePresensiQueries';
-import { toast } from '@/stores/useToastStore';
 import { useAbility } from '@/hooks/useAbility';
 import { GroupMeetingDetails } from '@/components/organisms/GroupMeetingAttendance';
-import { Textarea } from '@/components/atoms/Textarea';
 import { Button } from '@/components/atoms/Button';
 import { Label } from '@/components/atoms/Label';
 import { Input } from '@/components/atoms/Input';
-import { DatePicker } from '@/components/atoms/DatePicker';
+import { ListToolbar } from '@/components/molecules/ListToolbar';
 import { Modal } from '@/components/atoms/Modal';
-import { Skeleton, SkeletonTable } from '@/components/atoms/Skeleton';
+import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
 import { format } from 'date-fns';
 import { AttendanceDesktop } from './attendance-list/AttendanceDesktop';
 import { AttendanceMobile } from './attendance-list/AttendanceMobile';
 import { mergeAttendanceRows, type AttendanceListProps } from './attendance-list/attendance-list-utils';
 import { CheckInDialog } from './check-in/CheckInDialog';
-import type { AttendanceFilter } from '@/lib/attendance-filters';
+import { attendanceFilters, type AttendanceFilter } from '@/lib/attendance-filters';
+
+const statusLabels: Record<AttendanceFilter, string> = {
+  all: 'Semua Status',
+  pending_approval: 'Menunggu Approval',
+  revision: 'Perlu Revisi',
+  valid: 'Valid',
+  invalid: 'Tidak Valid',
+  need_report: 'Belum Ada Laporan',
+};
 
 function formatRichContent(text?: string): string {
   if (!text) return '-';
@@ -93,7 +100,6 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const submitSessionLogMutation = useSubmitSessionLogMutation();
   const manualVerifyMutation = useManualVerifyMutation();
-  const approvalMutation = useApprovalPresensiMutation();
   const deletePresensiMutation = useDeletePresensiMutation();
   const deleteGroupMutation = useDeletePresensiMutation('group');
   const canDeletePresensi = can('delete', 'attendance');
@@ -104,10 +110,8 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
   const [logNotes, setLogNotes] = useState('');
   const [viewDetailLogItem, setViewDetailLogItem] = useState<PresensiItem | null>(null);
 
-  // Modal State for Admin Manual Verification & Approval Rejection
+  // Modal State for Admin Manual Verification
   const [manualVerifyTarget, setManualVerifyTarget] = useState<PresensiItem | null>(null);
-  const [rejectModalTarget, setRejectModalTarget] = useState<PresensiItem | null>(null);
-  const [rejectionReason, setRejectionReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PresensiItem | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<GroupMeeting | null>(null);
   const deleteGroupBlocked = deleteGroupTarget?.paid
@@ -128,6 +132,7 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
   const mobileRows = mergeAttendanceRows(mobilePages.flatMap((entry) => entry.items), mobileMeetings);
 
   const handleOpenLogModal = (item: PresensiItem) => {
+    if (isSessionLogLocked(item)) return;
     setLogTargetPresensi(item);
     setLogActivities(item.session_log?.activities || '');
     setLogNotes(item.session_log?.results_recommendations || '');
@@ -152,24 +157,6 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
     setLogTargetPresensi(null);
   };
 
-  const handleApprove = async (item: PresensiItem) => {
-    await approvalMutation.mutateAsync({
-      id: item.id,
-      status: 'Valid'
-    });
-  };
-
-  const handleConfirmReject = async () => {
-    if (!rejectModalTarget) return;
-    await approvalMutation.mutateAsync({
-      id: rejectModalTarget.id,
-      status: 'Invalid',
-      approval_notes: rejectionReason
-    });
-    setRejectModalTarget(null);
-    setRejectionReason('');
-  };
-
   const confirmManualVerify = async () => {
     if (!manualVerifyTarget) return;
     const id = manualVerifyTarget.id;
@@ -188,153 +175,39 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
     activeTab,
     monthLabel,
     groupRevisionCounts,
-    approvalPending: approvalMutation.isPending,
     onOpenGroup: setSelectedGroupMeetingId,
     onDeleteGroup: canDeletePresensi ? setDeleteGroupTarget : undefined,
     onViewLog: setViewDetailLogItem,
     onEditLog: handleOpenLogModal,
-    onApprove: handleApprove,
-    onReject: (item) => {
-      setRejectModalTarget(item);
-      setRejectionReason(item.approval_notes || '');
-    },
     onManualVerify: setManualVerifyTarget,
     onDelete: setDeleteTarget,
   };
 
   return (
     <div className="space-y-3.5 max-w-6xl mx-auto px-1 sm:px-0">
-      {/* Integrated Ultra-Efficient Presensi Toolbar */}
-      <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5">
-        {/* Row 1: Title & Primary Check-In Action Button */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="p-1.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
-              <Camera className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-lg font-bold text-slate-900 leading-tight truncate">
-                {user?.role === 'teacher' ? 'Presensi Sesi Saya' : user?.role === 'parent' ? 'Riwayat Presensi Anak Saya' : 'Presensi Sesi Mengajar'}
-              </h1>
-              <p className="text-xs text-slate-500 font-medium hidden sm:block truncate">
-                {user?.role === 'teacher'
-                  ? `Riwayat presensi & laporan belajar (${user?.full_name || ''}).`
-                  : user?.role === 'parent'
-                    ? `Bukti kehadiran guru & jurnal belajar putra/putri.`
-                    : 'Check-In 1-Klik terpasang dengan Laporan Belajar Siswa.'}
-              </p>
-            </div>
-          </div>
-
-          {user?.role !== 'parent' && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setIsCheckInOpen(true)}
-              className="shadow-xs text-xs font-bold h-8.5 sm:h-9 px-3 sm:px-4 rounded-xl shrink-0"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-amber-300" /> Check-In
-            </Button>
-          )}
-        </div>
-
-        {/* Row 2: Filter Tabs (Kiri) + Month Filter (Kanan) - Icon Only di Mobile, Full Text di Desktop */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-          {/* Tabs Filter (Kiri) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0">
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-2.5 py-1 sm:px-3 rounded-xl font-bold text-[11px] sm:text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'all'
-                ? 'bg-emerald-600 text-amber-300 shadow-2xs font-extrabold'
-                : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/60'
-                }`}
-            >
-              Semua{counts && activeTab === 'all' ? ` (${counts.all})` : ''}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('pending_approval')}
-              className={`flex items-center gap-1 px-2.5 py-1 sm:px-3 rounded-xl font-bold text-[11px] sm:text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'pending_approval'
-                ? 'bg-amber-500 text-slate-950 shadow-2xs font-extrabold'
-                : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200/60'
-                }`}
-            >
-              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-700 shrink-0" />
-              <span>Menunggu Approval ({counts?.pending_approval ?? 0})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('revision')}
-              className={`flex items-center gap-1 px-2.5 py-1 sm:px-3 rounded-xl font-bold text-[11px] sm:text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'revision'
-                ? 'bg-orange-600 text-white shadow-2xs font-extrabold'
-                : 'bg-orange-50 text-orange-800 hover:bg-orange-100 border border-orange-200/60'
-                }`}
-            >
-              <AlertCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-orange-600 shrink-0" />
-              <span>Perlu Revisi ({counts?.revision ?? 0})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('valid')}
-              className={`flex items-center gap-1 px-2.5 py-1 sm:px-3 rounded-xl font-bold text-[11px] sm:text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'valid'
-                ? 'bg-emerald-600 text-white shadow-2xs font-extrabold'
-                : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200/60'
-                }`}
-            >
-              <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 shrink-0" />
-              <span>Valid ({counts?.valid ?? 0})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('invalid')}
-              className={`flex items-center gap-1 px-2.5 py-1 sm:px-3 rounded-xl font-bold text-[11px] sm:text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'invalid'
-                ? 'bg-rose-600 text-white shadow-2xs font-extrabold'
-                : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200/60'
-                }`}
-            >
-              <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-600 shrink-0" />
-              <span>Tidak Valid ({counts?.invalid ?? 0})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('need_report')}
-              className={`flex items-center gap-1 px-2.5 py-1 sm:px-3 rounded-xl font-bold text-[11px] sm:text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${activeTab === 'need_report'
-                ? 'bg-slate-700 text-white shadow-2xs font-extrabold'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
-                }`}
-            >
-              <Edit3 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-500 shrink-0" />
-              <span>Belum Laporan ({counts?.need_report ?? 0})</span>
-            </button>
-
-            <div className="hidden lg:flex text-[11px] font-bold text-slate-500 items-center gap-1 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60 whitespace-nowrap shrink-0">
-              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Periode: <strong className="text-slate-900 font-mono">{monthLabel}</strong></span>
-            </div>
-          </div>
-
-          {/* Month Picker DatePicker (Kanan) - Icon Only di Mobile, Full Text di Desktop */}
-          <div className="shrink-0 ml-auto">
-            <DatePicker
-              mode="month"
-              value={selectedDate}
-              onChange={handleMonthChange}
-              placeholder="Pilih Bulan"
-              align="right"
-              iconOnly
-              className="sm:hidden"
-            />
-            <DatePicker
-              mode="month"
-              value={selectedDate}
-              onChange={handleMonthChange}
-              placeholder="Pilih Bulan"
-              align="right"
-              className="hidden sm:block w-40"
-            />
-          </div>
-        </div>
-      </div>
+      <ListToolbar
+        title={user?.role === 'teacher' ? 'Presensi Sesi Saya' : user?.role === 'parent' ? 'Riwayat Presensi Anak Saya' : 'Presensi Sesi Mengajar'}
+        icon={Camera}
+        compactFilters="mobile-icon"
+        selectFilter={{
+          label: 'Status presensi',
+          options: attendanceFilters.map((value) => ({
+            value,
+            label: counts ? `${statusLabels[value]} (${counts[value]})` : statusLabels[value],
+          })),
+          value: activeTab,
+          onChange: (value) => {
+            const status = attendanceFilters.find((filter) => filter === value);
+            if (status) setActiveTab(status);
+          },
+        }}
+        monthFilter={{ value: selectedDate, onChange: handleMonthChange, placeholder: 'Pilih Bulan' }}
+        addAction={user?.role !== 'parent' ? {
+          label: 'Check-In',
+          icon: CheckCircle2,
+          onClick: () => setIsCheckInOpen(true),
+        } : undefined}
+      />
 
       {selectedGroupMeeting && !logTargetPresensi && (
         <GroupMeetingDetails key={selectedGroupMeeting.id} meeting={selectedGroupMeeting}
@@ -551,8 +424,9 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
         maxWidth="lg"
       >
         {viewDetailLogItem && viewDetailLogItem.session_log && (() => {
-          const isSelfReport = Boolean(user?.teacher_id && user.teacher_id === viewDetailLogItem.teacher_id);
           const currentStatus = viewDetailLogItem.status;
+          const needsRevision = currentStatus === 'NeedRevision';
+          const reviewNote = (viewDetailLogItem.session_log.rejection_reason || viewDetailLogItem.approval_notes)?.trim();
 
           return (
             <div className="space-y-4">
@@ -585,7 +459,7 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                         <Clock className="w-3.5 h-3.5 text-amber-700" />
-                        <span>Menunggu Approval</span>
+                        <span>{needsRevision ? 'Perlu Revisi' : 'Menunggu Approval'}</span>
                       </span>
                     )}
                   </div>
@@ -615,15 +489,14 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
                 </div>
               </div>
 
-              {/* Catatan Penolakan jika ada */}
-              {(viewDetailLogItem.session_log.rejection_reason || viewDetailLogItem.approval_notes) && (
+              {(needsRevision || currentStatus === 'Invalid') && reviewNote && (
                 <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs space-y-1">
                   <div className="flex items-center gap-1.5 font-bold text-rose-800">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>Catatan / Alasan Penolakan dari Atasan:</span>
+                    <span>{needsRevision ? 'Arahan Revisi dari Atasan' : 'Alasan Penolakan dari Atasan'}</span>
                   </div>
                   <p className="text-rose-950 font-medium leading-relaxed pl-5.5">
-                    {viewDetailLogItem.session_log.rejection_reason || viewDetailLogItem.approval_notes}
+                    {reviewNote}
                   </p>
                 </div>
               )}
@@ -655,76 +528,26 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
                 </div>
               </div>
 
-              {/* Approval Actions Box for Approver / Pemilik */}
-              {can('approve', 'attendance') && (
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="text-xs">
-                    <span className="font-bold text-slate-800 block">Tindakan Approval Atasan:</span>
-                    <span className="text-[11px] text-slate-500">
-                      {isSelfReport
-                        ? '⚠️ Laporan sendiri: persetujuan harus dilakukan oleh Pemilik Utama.'
-                        : viewDetailLogItem.group_meeting_id
-                          ? 'Tinjau jurnal siswa. Honor disetujui pada pertemuan kelompok.'
-                          : 'Verifikasi kesesuaian materi dan evaluasi sebelum dihitung ke honor.'}
-                    </span>
-                  </div>
-
-                  {!isSelfReport ? (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        disabled={approvalMutation.isPending}
-                        onClick={() => {
-                          const target = viewDetailLogItem;
-                          setViewDetailLogItem(null);
-                          setRejectModalTarget(target);
-                          setRejectionReason(target.approval_notes || '');
-                        }}
-                        className="h-8.5 px-3 text-xs font-bold rounded-xl"
-                      >
-                        <X className="w-3.5 h-3.5 mr-1" /> Tolak
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={approvalMutation.isPending}
-                        onClick={async () => {
-                          const target = viewDetailLogItem;
-                          await handleApprove(target);
-                          setViewDetailLogItem(null);
-                        }}
-                        className="h-8.5 px-3.5 text-xs font-bold rounded-xl shadow-xs"
-                      >
-                        <Check className="w-3.5 h-3.5 mr-1" /> Setujui (Valid)
-                      </Button>
-                    </div>
-                  ) : (
-                    <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl">
-                      Anti-Self Approval Active
-                    </span>
-                  )}
-                </div>
-              )}
-
               {/* Footer Actions */}
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                <button
-                  onClick={() => {
-                    const target = viewDetailLogItem;
-                    setViewDetailLogItem(null);
-                    handleOpenLogModal(target);
-                  }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer flex items-center gap-1"
-                >
-                  <Edit3 className="w-3.5 h-3.5 text-slate-600" /> Edit Laporan Ini
-                </button>
+                {!isSessionLogLocked(viewDetailLogItem) && (
+                  <button
+                    onClick={() => {
+                      const target = viewDetailLogItem;
+                      setViewDetailLogItem(null);
+                      handleOpenLogModal(target);
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition cursor-pointer flex items-center gap-1"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-slate-600" /> Edit Laporan Ini
+                  </button>
+                )}
 
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setViewDetailLogItem(null)}
-                  className="h-9 text-xs font-bold px-4 rounded-xl"
+                  className="ml-auto h-9 text-xs font-bold px-4 rounded-xl"
                 >
                   Tutup
                 </Button>
@@ -733,49 +556,6 @@ function PresensiContent({ initialTab }: { initialTab: AttendanceFilter }) {
           );
         })()}
       </Modal >
-
-      {/* 6. MODAL TOLAK LAPORAN EVALUASI */}
-      < Modal
-        isOpen={Boolean(rejectModalTarget)}
-        onClose={() => setRejectModalTarget(null)}
-        title="Tolak Laporan Evaluasi (Tidak Valid)"
-        icon={AlertTriangle}
-        maxWidth="sm"
-      >
-        <div className="space-y-3.5">
-          <p className="text-xs text-slate-600 leading-relaxed font-medium">
-            Berikan catatan revisi atau alasan penolakan agar guru yang bersangkutan dapat memperbaiki laporan evaluasinya.
-          </p>
-          <div>
-            <Label htmlFor="attendance-rejection-notes" required className="font-bold">Alasan Penolakan / Catatan Revisi</Label>
-            <Textarea
-              id="attendance-rejection-notes"
-              required
-              rows={3}
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="Contoh: Materi belum lengkap, mohon lengkapi catatan pengerjaan soal siswa..."
-              className="p-2.5 focus:border-rose-500 focus:ring-rose-500/20"
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button variant="outline" size="sm" onClick={() => setRejectModalTarget(null)} className="h-9 px-4 text-xs font-bold rounded-xl">
-              Batal
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={!rejectionReason.trim() || approvalMutation.isPending}
-              onClick={handleConfirmReject}
-              className="h-9 px-4 text-xs font-bold rounded-xl shadow-md"
-            >
-              {approvalMutation.isPending ? 'Menyimpan...' : 'Tolak Laporan'}
-            </Button>
-          </div>
-        </div>
-      </Modal >
-
-
 
       {
         currentQuery.isError && !currentQuery.data ? (

@@ -22,13 +22,10 @@ export type AttendanceListProps = {
   activeTab: AttendanceFilter;
   monthLabel: string;
   groupRevisionCounts?: Record<string, number>;
-  approvalPending: boolean;
   onOpenGroup: (id: string) => void;
   onDeleteGroup?: (meeting: GroupMeeting) => void;
   onViewLog: (item: PresensiItem) => void;
   onEditLog: (item: PresensiItem) => void;
-  onApprove: (item: PresensiItem) => Promise<void>;
-  onReject: (item: PresensiItem) => void;
   onManualVerify: (item: PresensiItem) => void;
   onDelete: (item: PresensiItem) => void;
 };
