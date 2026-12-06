@@ -3,12 +3,10 @@
 import React, { useState, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  useReactTable,
-  getCoreRowModel,
-  flexRender,
   ColumnDef,
   PaginationState,
-  SortingState
+  SortingState,
+  type Updater
 } from '@tanstack/react-table';
 import { UserPlus, Phone, Eye, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, User, CheckSquare, AlertTriangle, ChevronRight, GraduationCap, Plus, ClipboardList, RotateCcw, Archive } from 'lucide-react';
 import {
@@ -34,7 +32,7 @@ import { Label } from '@/components/atoms/Label';
 import { Select } from '@/components/atoms/Select';
 import { Modal } from '@/components/atoms/Modal';
 import { SearchInput } from '@/components/molecules/SearchInput';
-import { TablePagination } from '@/components/molecules/TablePagination';
+import { DataTable } from '@/components/molecules/DataTable';
 import { SkeletonTable } from '@/components/atoms/Skeleton';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 import { RichTextEditor } from '@/components/molecules/RichTextEditor';
@@ -220,13 +218,6 @@ export default function DataSiswaPage() {
 
   const bulkDeleteSiswaMutation = useBulkDeleteSiswaMutation();
 
-  const toggleSelectAll = (pageStudents: StudentItem[]) => {
-    const pageIds = pageStudents.map(({ id }) => id);
-    setSelectedIds((current) => pageIds.every((id) => current.includes(id))
-      ? current.filter((id) => !pageIds.includes(id))
-      : [...new Set([...current, ...pageIds])]);
-  };
-
   const toggleSelectOne = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
@@ -235,32 +226,6 @@ export default function DataSiswaPage() {
 
   const columns = useMemo<ColumnDef<StudentItem>[]>(() => {
     const cols: ColumnDef<StudentItem>[] = [];
-
-    if (isBulkMode) {
-      cols.push({
-        id: 'select',
-        header: () => (
-          <Checkbox
-            aria-label="Pilih semua baris"
-            checked={students.length > 0 && students.every(({ id }) => selectedIds.includes(id))}
-            onChange={() => toggleSelectAll(students)}
-          />
-        ),
-        cell: ({ row }) => (
-          <div onClick={(e) => e.stopPropagation()} className="flex items-center">
-            <Checkbox
-              aria-label={`Pilih ${row.original.name}`}
-              checked={selectedIds.includes(row.original.id)}
-              onChange={(e) => {
-                e.stopPropagation();
-                toggleSelectOne(row.original.id);
-              }}
-              onClick={(e) => e.stopPropagation()}
-            />
-          </div>
-        )
-      });
-    }
 
     cols.push(
       {
@@ -482,10 +447,10 @@ export default function DataSiswaPage() {
     );
     return cols;
   },
-    [router, updateSiswaMutation, deleteSiswaMutation, restoreSiswaMutation, can, isBulkMode, selectedIds, students]
+    [router, updateSiswaMutation, deleteSiswaMutation, restoreSiswaMutation, can]
   );
 
-  const table = useReactTable({
+  const tableOptions = {
     data: students,
     columns,
     state: { sorting, pagination },
@@ -494,12 +459,11 @@ export default function DataSiswaPage() {
     enableMultiSort: false,
     rowCount: desktop.data?.pagination.total ?? 0,
     onPaginationChange: setPagination,
-    onSortingChange: (updater) => {
+    onSortingChange: (updater: Updater<SortingState>) => {
       setSorting(updater);
       setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    getCoreRowModel: getCoreRowModel(),
-  });
+  };
 
   return (
     <div className="space-y-3.5">
@@ -949,7 +913,28 @@ export default function DataSiswaPage() {
 
 
 
-      {isMobile === null || isLoading ? (
+      {isMobile === false && (
+        <DataTable
+          options={tableOptions}
+          loading={isLoading}
+          error={listError ? { message: listError.message, onRetry: () => void refetchList() } : undefined}
+          cardClassName="p-0 overflow-hidden bg-white shadow-sm border border-slate-200 rounded-3xl"
+          emptyMessage="Tidak ada data siswa yang cocok."
+          getRowClassName={() => 'hover:bg-emerald-50/40 cursor-pointer transition group'}
+          onRowClick={(student) => router.push(`/students/${student.id}`)}
+          selection={isBulkMode ? {
+            selectedIds,
+            onChange: setSelectedIds,
+            getId: (item) => item.id,
+            getLabel: (item) => `Pilih ${item.name}`,
+            selectAllLabel: 'Pilih semua siswa di halaman ini',
+          } : undefined}
+          pagination
+          showRowNumbers
+        />
+      )}
+
+      {isMobile !== false && (isMobile === null || isLoading ? (
         <SkeletonTable rows={4} />
       ) : listError ? (
         <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
@@ -959,61 +944,6 @@ export default function DataSiswaPage() {
           </button>
         </div>
       ) : (
-        <>
-          {/* VERSION 1: WEB / DESKTOP VIEW (TABLE FORMAT WITH PAGINATION) - Visible on md screens (>=768px) */}
-          <Card className="hidden md:block p-0 overflow-hidden bg-white shadow-sm border border-slate-200 rounded-3xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <tr key={headerGroup.id} className="bg-slate-50 border-b border-slate-200">
-                      {headerGroup.headers.map((header) => (
-                        <th key={header.id} className="px-3.5 py-2.5 text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
-                        </th>
-                      ))}
-                    </tr>
-                  ))}
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                  {table.getRowModel().rows.length > 0 ? (
-                    table.getRowModel().rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        onClick={() => {
-                          if (isBulkMode) {
-                            toggleSelectOne(row.original.id);
-                          } else {
-                            router.push(`/students/${row.original.id}`);
-                          }
-                        }}
-                        className={`hover:bg-emerald-50/40 cursor-pointer transition group ${selectedIds.includes(row.original.id) ? 'bg-emerald-50/60' : ''
-                          }`}
-                      >
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-3.5 py-2.5 align-middle">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={columns.length} className="text-center py-12 text-slate-400">
-                        Tidak ada data siswa yang cocok.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <TablePagination table={table} />
-          </Card>
-
-          {/* VERSION 2: MOBILE VIEW (CARD FORMAT WITH TANSTACK QUERY INFINITE SCROLL) - Visible on small screens (<768px) */}
           <div className="block md:hidden space-y-3">
             {mobileStudents.length > 0 ? (
               mobileStudents.map((std) => (
@@ -1203,8 +1133,7 @@ export default function DataSiswaPage() {
               </div>
             )}
           </div>
-        </>
-      )}
+      ))}
 
       {/* BULK DELETE MODAL */}
       <Modal

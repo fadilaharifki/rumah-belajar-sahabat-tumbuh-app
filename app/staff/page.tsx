@@ -2,12 +2,10 @@
 
 import React, { useState, useMemo, useCallback } from 'react';
 import {
-  useReactTable,
-  getCoreRowModel,
-  flexRender,
   ColumnDef,
   PaginationState,
-  SortingState
+  SortingState,
+  type Updater
 } from '@tanstack/react-table';
 import { Users, Plus, Mail, Phone, Edit3, Trash2, ArrowUpDown, ArrowUp, ArrowDown, Key, Copy, Check, AlertTriangle, UserPlus, CheckSquare } from 'lucide-react';
 import {
@@ -19,8 +17,6 @@ import {
   ManagementStaffItem
 } from '@/hooks/queries/useStaffQueries';
 import { useAbility } from '@/hooks/useAbility';
-import { Card } from '@/components/atoms/Card';
-import { Checkbox } from '@/components/atoms/Checkbox';
 import { Button } from '@/components/atoms/Button';
 import { Avatar } from '@/components/atoms/Avatar';
 import { Badge } from '@/components/atoms/Badge';
@@ -29,8 +25,7 @@ import { WhatsAppInput, toWhatsAppDigits } from '@/components/atoms/WhatsAppInpu
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
 import { SearchInput } from '@/components/molecules/SearchInput';
-import { TablePagination } from '@/components/molecules/TablePagination';
-import { SkeletonTable } from '@/components/atoms/Skeleton';
+import { DataTable } from '@/components/molecules/DataTable';
 import { ImageUpload } from '@/components/molecules/ImageUpload';
 
 const emptyStaff: ManagementStaffItem[] = [];
@@ -66,18 +61,6 @@ export default function DataStaffPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
 
-  const toggleSelectAll = (pageStaff: ManagementStaffItem[]) => {
-    const pageIds = pageStaff.map(({ id }) => id);
-    setSelectedIds((current) => pageIds.every((id) => current.includes(id))
-      ? current.filter((id) => !pageIds.includes(id))
-      : [...new Set([...current, ...pageIds])]);
-  };
-
-  const toggleSelectOne = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<ManagementStaffItem | null>(null);
@@ -194,32 +177,6 @@ export default function DataStaffPage() {
   const columns = useMemo<ColumnDef<ManagementStaffItem>[]>(() => {
     const cols: ColumnDef<ManagementStaffItem>[] = [];
 
-    if (isBulkMode) {
-      cols.push({
-        id: 'select',
-        header: () => (
-          <Checkbox
-            aria-label="Pilih semua staf di halaman ini"
-            checked={staffList.length > 0 && staffList.every(({ id }) => selectedIds.includes(id))}
-            onChange={() => toggleSelectAll(staffList)}
-          />
-        ),
-        cell: ({ row }) => (
-          <div onClick={(e) => e.stopPropagation()} className="flex items-center">
-            <Checkbox
-              aria-label={`Pilih ${row.original.name}`}
-              checked={selectedIds.includes(row.original.id)}
-              onChange={(e) => {
-                e.stopPropagation();
-                toggleSelectOne(row.original.id);
-              }}
-              onClick={(e) => e.stopPropagation()}
-            />
-          </div>
-        )
-      });
-    }
-
     cols.push(
       {
         accessorKey: 'name',
@@ -333,10 +290,10 @@ export default function DataStaffPage() {
     );
     return cols;
   },
-    [deleteStaffMutation, can, isBulkMode, selectedIds, staffList]
+    [deleteStaffMutation, can]
   );
 
-  const table = useReactTable({
+  const tableOptions = {
     data: staffList,
     columns,
     state: { sorting, pagination },
@@ -345,12 +302,11 @@ export default function DataStaffPage() {
     enableMultiSort: false,
     rowCount: staffResult?.pagination.total ?? 0,
     onPaginationChange: setPagination,
-    onSortingChange: (updater) => {
+    onSortingChange: (updater: Updater<SortingState>) => {
       setSorting(updater);
       setPagination((current) => ({ ...current, pageIndex: 0 }));
     },
-    getCoreRowModel: getCoreRowModel(),
-  });
+  };
 
   return (
     <div className="space-y-3.5">
@@ -633,67 +589,24 @@ export default function DataStaffPage() {
 
 
 
-      {/* TanStack Table dengan Pagination & Skeleton State */}
-      {isLoading ? (
-        <SkeletonTable rows={4} />
-      ) : staffError ? (
-        <div role="alert" className="flex items-center gap-2 text-sm text-rose-700">
-          {staffError.message}
-          <button type="button" onClick={() => void refetchStaff()} className="font-semibold underline">
-            Coba lagi
-          </button>
-        </div>
-      ) : (
-        <Card className="p-0 overflow-hidden bg-white shadow-sm border border-slate-200">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id} className="bg-slate-50 border-b border-slate-200">
-                    {headerGroup.headers.map((header) => (
-                      <th key={header.id} className="px-3.5 py-2.5 text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                {table.getRowModel().rows.length > 0 ? (
-                  table.getRowModel().rows.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => {
-                        if (isBulkMode) {
-                          toggleSelectOne(row.original.id);
-                        }
-                      }}
-                      className={`hover:bg-amber-50/20 transition group ${isBulkMode ? 'cursor-pointer' : ''
-                        } ${selectedIds.includes(row.original.id) ? 'bg-amber-50/60' : ''}`}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-3.5 py-2.5 align-middle">
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={columns.length} className="text-center py-12 text-slate-400">
-                      Tidak ada data staff yang cocok.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <TablePagination table={table} />
-        </Card>
-      )}
+      <DataTable
+        options={tableOptions}
+        loading={isLoading}
+        error={staffError ? { message: staffError.message, onRetry: () => void refetchStaff() } : undefined}
+        cardClassName="p-0 overflow-hidden bg-white shadow-sm border border-slate-200"
+        emptyMessage="Tidak ada data staf yang cocok."
+        getRowClassName={() => `hover:bg-amber-50/20 transition ${isBulkMode ? 'cursor-pointer' : ''}`}
+        selection={isBulkMode ? {
+          selectedIds,
+          onChange: setSelectedIds,
+          getId: (item) => item.id,
+          getLabel: (item) => `Pilih ${item.name}`,
+          selectAllLabel: 'Pilih semua staf di halaman ini',
+          selectedRowClassName: 'bg-amber-50/60',
+        } : undefined}
+        pagination
+        showRowNumbers
+      />
 
       {/* BULK DELETE MODAL */}
       <Modal

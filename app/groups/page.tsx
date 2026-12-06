@@ -9,7 +9,6 @@ import { Input } from '@/components/atoms/Input';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
 import { Select } from '@/components/atoms/Select';
-import { Skeleton } from '@/components/atoms/Skeleton';
 import { GroupSchedules, type LearningGroup } from '@/components/organisms/GroupSchedules';
 import { useGuruOptionsQuery } from '@/hooks/queries/useGuruQueries';
 import { useStudentOptionsQuery } from '@/hooks/queries/useSiswaQueries';
@@ -110,17 +109,15 @@ export default function KelompokPage() {
         )}
       </div>
 
-      {groupsQuery.isLoading ? <Skeleton className="h-32 rounded-xl" /> : groupsQuery.isError ? (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{groupsQuery.error.message}</p>
-      ) : (
-        <GroupSchedules groups={groups} students={studentOptions} canManage={canManage}
-          pagination={{ pageIndex, pageSize }} totalGroups={groupsQuery.data?.pagination.total ?? 0}
-          onPaginationChange={(next) => {
-            setPageIndex(next.pageSize === pageSize ? next.pageIndex : 0);
-            setPageSize(next.pageSize);
-          }}
-          onArchiveGroup={canArchive ? (group) => { archiveMutation.reset(); setArchiveTarget(group); } : undefined} />
-      )}
+      <GroupSchedules groups={groups} students={studentOptions} canManage={canManage}
+        loading={groupsQuery.isLoading}
+        error={groupsQuery.error ? { message: groupsQuery.error.message, onRetry: () => void groupsQuery.refetch() } : undefined}
+        pagination={{ pageIndex, pageSize }} totalGroups={groupsQuery.data?.pagination.total ?? 0}
+        onPaginationChange={(next) => {
+          setPageIndex(next.pageSize === pageSize ? next.pageIndex : 0);
+          setPageSize(next.pageSize);
+        }}
+        onArchiveGroup={canArchive ? (group) => { archiveMutation.reset(); setArchiveTarget(group); } : undefined} />
 
       <Modal isOpen={formOpen && canCreate} title="Tambah Kelompok" icon={Users} maxWidth="lg"
         onClose={() => { if (!createMutation.isPending) setFormOpen(false); }}>

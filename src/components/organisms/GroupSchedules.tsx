@@ -2,16 +2,14 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getCoreRowModel, useReactTable, type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { DataTable } from '@/components/molecules/DataTable';
-import { TablePagination } from '@/components/molecules/TablePagination';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { ApiResponse } from '@/lib/api-response';
 import { format } from 'date-fns';
 import { Trash2, Users } from 'lucide-react';
 import { Badge } from '@/components/atoms/Badge';
 import { Button } from '@/components/atoms/Button';
-import { Card } from '@/components/atoms/Card';
 import { DatePicker } from '@/components/atoms/DatePicker';
 import { Label } from '@/components/atoms/Label';
 import { Modal } from '@/components/atoms/Modal';
@@ -49,13 +47,15 @@ export interface LearningGroup {
 
 type MemberChange = { action: 'add' } | { action: 'remove' | 'move'; member: GroupMember };
 
-export function GroupSchedules({ groups, students, canManage, onArchiveGroup, pagination, totalGroups, onPaginationChange }: {
+export function GroupSchedules({ groups, students, canManage, onArchiveGroup, pagination, totalGroups, onPaginationChange, loading, error }: {
   groups: LearningGroup[];
   students: SelectOption[];
   canManage: boolean;
   onArchiveGroup?: (group: LearningGroup) => void;
   pagination: PaginationState;
   totalGroups: number;
+  loading?: boolean;
+  error?: { message: string; onRetry: () => void };
   onPaginationChange: (pagination: PaginationState) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,24 +91,26 @@ export function GroupSchedules({ groups, students, canManage, onArchiveGroup, pa
       ),
     },
   ];
-  const table = useReactTable({
-    data: groups,
-    columns,
-    getRowId: (group) => group.id,
-    getCoreRowModel: getCoreRowModel(),
-    manualPagination: true,
-    rowCount: totalGroups,
-    state: { pagination },
-    onPaginationChange: (update) => onPaginationChange(typeof update === 'function' ? update(pagination) : update),
-  });
-
   return (
     <>
-      <Card className="overflow-hidden p-0">
-        <DataTable table={table} emptyMessage="Belum ada kelompok untuk ditampilkan."
-          columnClasses={{ actions: { header: 'text-right' } }} />
-        <TablePagination table={table} />
-      </Card>
+      <DataTable
+        options={{
+          data: groups,
+          columns,
+          getRowId: (group) => group.id,
+          manualPagination: true,
+          rowCount: totalGroups,
+          state: { pagination },
+          onPaginationChange: (update) => onPaginationChange(typeof update === 'function' ? update(pagination) : update),
+        }}
+        loading={loading}
+        error={error}
+        cardClassName="overflow-hidden p-0"
+        emptyMessage="Belum ada kelompok untuk ditampilkan."
+        columnClasses={{ actions: { header: 'text-right' } }}
+        pagination
+        showRowNumbers
+      />
       {selected && <GroupDetails key={selected.id} group={selected} hasDestinations={totalGroups > 1}
         students={students} canManage={canManage} onClose={() => setSelectedId(null)} />}
     </>
