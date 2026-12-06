@@ -4,14 +4,15 @@ import { getDatabase } from '@/lib/database';
 import { normalizeReportPhone } from '@/lib/report-delivery';
 import { runSession } from '../attendance/shared';
 import { isId } from '../attendance/group';
-import { reportPermission, reportTeacherScope } from '../approval/reports/scope';
+import { reportPermission, reportTeacherScope, reportSummaryScope } from '../approval/reports/scope';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const pagination = readPagination(params);
   const tab = params.get('tab') ?? 'pending';
   const reportId = params.get('id');
-  if (!pagination || !['pending', 'review', 'history'].includes(tab) || (reportId !== null && !isId(reportId))) {
+  const studentId = params.get('studentId');
+  if (!pagination || !['pending', 'review', 'history'].includes(tab) || (reportId !== null && !isId(reportId)) || (studentId !== null && !isId(studentId))) {
     return apiError('VALIDATION_ERROR', 'Invalid report filters.');
   }
 
@@ -25,13 +26,16 @@ export async function GET(request: Request) {
     const reports = sql`
       from public.learning_report_tracking v
       join public.learning_reports r on r.id = v.report_id
-      join public.learning_sessions j on j.id = v.session_log_id
-      join public.teachers t on t.id = j.teacher_id
+      left join public.learning_sessions j on j.id = v.session_log_id
+      left join public.teachers t on t.id = j.teacher_id
       join public.users u on u.auth_user_id = ${userId} and u.status = 'Aktif'
-      where j.kind = 'journal' and ${reportPermission('read')} and ${reportTeacherScope}
+      where ${reportPermission('read')}
+        and ((r.report_type = 'session' and j.kind = 'journal' and ${reportTeacherScope})
+          or (r.report_type = 'summary' and ${reportSummaryScope}))
+        ${studentId ? sql`and r.student_id = ${studentId}` : sql.empty()}
     `;
-    const current = sql`(j.approval_status = 'Valid' and r.status = 'draft'
-      and r.draft_state <> 'stale' and r.source_fingerprint = public.learning_report_source(j)
+    const current = sql`(r.status = 'draft' and r.draft_state <> 'stale'
+      and public.learning_report_has_current_source(r)
       and not exists (
         select 1 from public.learning_reports newer
         where newer.session_log_id = j.id and newer.version > r.version
@@ -40,7 +44,11 @@ export async function GET(request: Request) {
       ))`;
     const columns = sql`v.report_id, v.student_name, v.parent_name, v.recipient_phone, v.draft_state,
       v.delivery_status, v.delivery_error, v.attempt_count::int, v.sent_at, v.last_attempt_at,
-      j.session_number, j.session_date::text, j.id as journal_id, ${current} as can_edit`;
+      v.report_type, j.session_number, j.session_date::text, j.id as journal_id,
+      array(select source.session_number from public.learning_sessions source
+        where source.id = any(r.source_session_log_ids)
+        order by source.session_date, source.session_number, source.id) as summary_sessions,
+      ${current} as can_edit`;
 
     if (reportId) {
       const [report] = await tx.execute(sql`

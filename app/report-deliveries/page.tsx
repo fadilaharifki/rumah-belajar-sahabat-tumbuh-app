@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { MessageCircle } from 'lucide-react';
 import { Badge } from '@/components/atoms/Badge';
@@ -13,6 +14,7 @@ import { DataTable } from '@/components/molecules/DataTable';
 import { PaginationControls } from '@/components/molecules/TablePagination';
 import { useAbility } from '@/hooks/useAbility';
 import type { ApiResponse, Pagination } from '@/lib/api-response';
+import { SummaryDialog } from './SummaryDialog';
 import { ReportDraft, deliveryLabels, deliveryErrors } from './ReportDraft';
 
 const tabs = [
@@ -24,13 +26,15 @@ const tabs = [
 type Tab = typeof tabs[number]['id'];
 type Report = {
   report_id: string;
-  journal_id: string;
+  journal_id: string | null;
+  report_type: 'session' | 'summary';
+  summary_sessions: number[];
   student_name: string;
   parent_name: string | null;
   recipient_phone: string | null;
   recipient_phone_valid: boolean;
-  session_number: number;
-  session_date: string;
+  session_number: number | null;
+  session_date: string | null;
   draft_state: string;
   delivery_status: string;
   delivery_error: string | null;
@@ -91,6 +95,13 @@ function ReportStatus({ report }: { report: Report }) {
   );
 }
 
+function meetingLabel(report: Report) {
+  if (report.report_type === 'summary') {
+    return 'Rangkuman pertemuan ' + report.summary_sessions.map((number) => 'ke-' + number).join(', ');
+  }
+  return `Pertemuan ke-${report.session_number}${report.session_date ? ' · ' + report.session_date : ''}`;
+}
+
 function ReportDeliveryDetail({ reportId }: { reportId: string }) {
   const query = useQuery({
     queryKey: ['report-deliveries', 'detail', reportId],
@@ -105,7 +116,7 @@ function ReportDeliveryDetail({ reportId }: { reportId: string }) {
   return (
     <div className="space-y-4 text-sm">
       <div className="space-y-1 rounded-xl bg-slate-50 p-3">
-        <p className="font-semibold">{report.student_name} · Pertemuan ke-{report.session_number}</p>
+        <p className="font-semibold">{report.student_name} · {meetingLabel(report)}</p>
         <p className="text-slate-600">{report.parent_name ?? 'Wali belum tersedia'} · {report.recipient_phone ?? 'Nomor belum tersedia'}</p>
         {report.delivery_status === 'unknown' && (
           <p className="text-amber-800">Periksa chat WhatsApp sebelum mengambil tindakan agar laporan tidak terkirim dua kali.</p>
@@ -140,15 +151,25 @@ function ReportDeliveryDetail({ reportId }: { reportId: string }) {
 const emptyReports: Report[] = [];
 
 export default function ReportDeliveriesPage() {
+  return <Suspense fallback={<SkeletonTable rows={4} />}><ReportDeliveries /></Suspense>;
+}
+
+function ReportDeliveries() {
+  const search = useSearchParams();
+  const initialStudent = search.get('studentId') ?? '';
+  const studentId = search.get('createSummary') === '1' ? '' : initialStudent;
+  const client = useQueryClient();
   const { can } = useAbility();
   const allowed = can('read', 'report_deliveries');
-  const [tab, setTab] = useState<Tab>('pending');
+  const canCreate = allowed && can('manage', 'report_deliveries');
+  const [summaryOpen, setSummaryOpen] = useState(search.get('createSummary') === '1');
+  const [tab, setTab] = useState<Tab>(search.get('tab') === 'history' ? 'history' : 'pending');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const query = useQuery({
-    queryKey: ['report-deliveries', tab, page, pageSize],
-    queryFn: () => readReports<Report[]>(new URLSearchParams({ tab, page: String(page), pageSize: String(pageSize) })),
+    queryKey: ['report-deliveries', tab, page, pageSize, studentId],
+    queryFn: () => readReports<Report[]>(new URLSearchParams({ tab, page: String(page), pageSize: String(pageSize), ...(studentId ? { studentId } : {}) })),
     enabled: allowed,
     refetchInterval: 10_000,
   });
@@ -157,7 +178,7 @@ export default function ReportDeliveriesPage() {
     { accessorKey: 'student_name', header: 'Siswa', cell: ({ row }) => (
       <div>
         <p className="font-semibold">{row.original.student_name}</p>
-        <p className="text-slate-600">Pertemuan ke-{row.original.session_number} · {row.original.session_date}</p>
+        <p className="text-slate-600">{meetingLabel(row.original)}</p>
       </div>
     ) },
     { accessorKey: 'parent_name', header: 'Wali', cell: ({ row }) => row.original.parent_name ?? '—' },
@@ -171,7 +192,10 @@ export default function ReportDeliveriesPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900"><MessageCircle className="size-5 text-emerald-700" /> Pengiriman Laporan</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900"><MessageCircle className="size-5 text-emerald-700" /> Pengiriman Laporan</h1>
+        {canCreate && <Button size="sm" onClick={() => setSummaryOpen(true)}>Buat Rangkuman</Button>}
+      </div>
       {!allowed ? <p>Menu ini memerlukan izin melihat pengiriman laporan.</p> : (
         <Card className="space-y-3 overflow-hidden p-3">
           <div role="group" aria-label="Filter pengiriman" className="flex flex-wrap gap-2">
@@ -198,6 +222,16 @@ export default function ReportDeliveriesPage() {
             </>
           )}
         </Card>
+      )}
+      {canCreate && summaryOpen && (
+        <SummaryDialog initialStudent={initialStudent} onClose={() => setSummaryOpen(false)}
+          onCreated={(id) => {
+            setSummaryOpen(false);
+            setTab('pending');
+            setPage(1);
+            setSelectedId(id);
+            void client.invalidateQueries({ queryKey: ['report-deliveries'] });
+          }} />
       )}
       {allowed && selectedId && (
         <Modal isOpen onClose={() => setSelectedId(null)} title="Detail Pengiriman Laporan" icon={MessageCircle}>

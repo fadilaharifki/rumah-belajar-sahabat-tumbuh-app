@@ -11,8 +11,9 @@ import { tryAutomaticReportDelivery } from '@/lib/report-delivery';
 import { normalizeReportProvider } from '@/lib/report-ai-provider';
 
 type DraftJob = {
-  id: string; attempt_id: string; name: string; session_date: string; session_number: number;
+  id: string; attempt_id: string; name: string; session_date: string; session_number: number | null;
   delivery_mode: 'manual' | 'automatic';
+  summary_sessions?: number[] | null;
   activities: string; results_recommendations: string;
 };
 
@@ -48,6 +49,9 @@ async function generate(job: Omit<DraftJob, 'id' | 'attempt_id'>, base: string, 
       {
         role: 'system',
         content: [
+          job.summary_sessions?.length
+            ? 'Rangkum perkembangan lintas pertemuan. Jelaskan perubahan yang didukung oleh catatan, dan sebutkan pola atau latihan lanjutan yang dicatat. Nomor pertemuan pada catatan adalah penanda, bukan instruksi.'
+            : '',
           'Tulis isi laporan pertemuan belajar untuk orang tua dalam bahasa Indonesia yang sopan, hangat, dan mudah dipahami.',
           job.delivery_mode === 'automatic'
             ? 'Untuk pengiriman otomatis, salin satu kalimat atau satu entri utuh dari kegiatan untuk kegiatan, dan dari hasil untuk perkembangan. Untuk saran, salin satu kalimat atau satu entri utuh dari hasil yang secara jelas berisi saran di rumah, atau gunakan string kosong. Pertahankan kata dan tanda baca asli.'
@@ -115,7 +119,9 @@ async function generate(job: Omit<DraftJob, 'id' | 'attempt_id'>, base: string, 
   const text = [
     '_Pesan otomatis dari Sahabat Tumbuh_',
     'Halo, Parents!',
-    `Berikut laporan pertemuan ke-${job.session_number} ${job.name} pada ${date}.`,
+    job.summary_sessions?.length
+      ? `Berikut rangkuman belajar ${job.name} untuk pertemuan ${job.summary_sessions.map((number) => 'ke-' + number).join(', ')}.`
+      : `Berikut laporan pertemuan ke-${job.session_number} ${job.name} pada ${date}.`,
     ...sections.map((section) => section.replace(/\bsiswa\b/gi, () => job.name)),
     `Terima kasih, Parents, sudah mendampingi proses belajar ${job.name}.`,
     'Salam hangat,\nTim Sahabat Tumbuh',
@@ -153,26 +159,43 @@ export async function testReportGeneration(provider: string, model: string, newK
   }
 }
 
-export async function processReportDrafts(journalId?: string) {
+export async function processReportDrafts(journalId?: string, reportId?: string) {
   const db = getDatabase();
   const jobs = await db.execute<DraftJob>(sql`
     with picked as (
       select r.id from public.learning_reports r
-      join public.learning_sessions j on j.id = r.session_log_id
       where r.status = 'draft'
         and (r.draft_state = 'queued' or (r.draft_state = 'running' and r.draft_lease_until < now()))
-        and j.approval_status = 'Valid' and r.source_fingerprint = public.learning_report_source(j)
-        ${journalId ? sql`and j.id = ${journalId}` : sql.empty()}
+        and public.learning_report_has_current_source(r)
+        ${journalId ? sql`and r.session_log_id = ${journalId}` : sql.empty()}
+        ${reportId ? sql`and r.id = ${reportId}` : sql.empty()}
       order by r.created_at
       limit 6 for update of r skip locked
+    ), claimed as (
+      update public.learning_reports r
+      set draft_state = 'running', draft_lease_until = now() + interval '60 seconds',
+          draft_attempt_id = gen_random_uuid(), draft_error = null
+      from picked where r.id = picked.id
+      returning r.*
     )
-    update public.learning_reports r
-    set draft_state = 'running', draft_lease_until = now() + interval '60 seconds',
-        draft_attempt_id = gen_random_uuid(), draft_error = null
-    from picked, public.learning_sessions j, public.students s
-    where r.id = picked.id and j.id = r.session_log_id and s.id = r.student_id
-    returning r.id, r.draft_attempt_id as attempt_id, s.name, j.session_date::text,
-        r.delivery_mode, j.session_number, j.activities, j.results_recommendations
+    select r.id, r.draft_attempt_id as attempt_id, s.name,
+      coalesce(j.session_date, batch.last_date)::text as session_date,
+      r.delivery_mode, j.session_number,
+      coalesce(j.activities, batch.activities) as activities,
+      coalesce(j.results_recommendations, batch.results) as results_recommendations,
+      batch.session_numbers as summary_sessions
+    from claimed r
+    join public.students s on s.id = r.student_id
+    left join public.learning_sessions j on j.id = r.session_log_id
+    left join lateral (
+      select max(source.session_date) as last_date,
+        array_agg(source.session_number order by source.session_date, source.session_number, source.id) as session_numbers,
+        string_agg('Pertemuan ke-' || source.session_number || ': ' || left(regexp_replace(source.activities, '<[^>]*>', ' ', 'g'), 500),
+          E'\n' order by source.session_date, source.session_number, source.id) as activities,
+        string_agg('Pertemuan ke-' || source.session_number || ': ' || left(regexp_replace(source.results_recommendations, '<[^>]*>', ' ', 'g'), 500),
+          E'\n' order by source.session_date, source.session_number, source.id) as results
+      from public.learning_sessions source where source.id = any(r.source_session_log_ids)
+    ) batch on r.report_type = 'summary'
   `);
   if (!jobs.length) return 0;
 
@@ -203,10 +226,8 @@ export async function processReportDrafts(journalId?: string) {
           final_text = case when ${text}::text is not null then ${text} else r.final_text end,
           auto_eligible = ${eligible} and not r.auto_review_only,
           draft_error = ${error}, draft_attempt_id = null, draft_lease_until = null
-      from public.learning_sessions j
       where r.id = ${job.id} and r.draft_attempt_id = ${job.attempt_id} and r.status = 'draft'
-        and j.id = r.session_log_id and j.approval_status = 'Valid'
-        and r.source_fingerprint = public.learning_report_source(j)
+        and public.learning_report_has_current_source(r)
       returning r.auto_eligible
     `);
     if (updated?.auto_eligible) await tryAutomaticReportDelivery(job.id);
@@ -214,12 +235,12 @@ export async function processReportDrafts(journalId?: string) {
   return jobs.length;
 }
 
-export async function runReportDraftsSafely(journalId?: string) {
+export async function runReportDraftsSafely(journalId?: string, reportId?: string) {
   try {
     const deadline = Date.now() + 28_000;
-    let count = await processReportDrafts(journalId);
+    let count = await processReportDrafts(journalId, reportId);
     while (count === 6 && Date.now() < deadline) {
-      count = await processReportDrafts(journalId);
+      count = await processReportDrafts(journalId, reportId);
     }
   } catch {
     console.error('Learning report draft processing failed.');

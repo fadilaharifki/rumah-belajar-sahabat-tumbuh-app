@@ -104,9 +104,9 @@ function DraftEditor({ draft, submit, busy }: { draft: Draft; submit: (change: C
   );
 }
 
-export function ReportDraft({ journalId, reportId }: { journalId: string; reportId: string }) {
-  const endpoint = '/api/approval/reports/' + encodeURIComponent(journalId);
-  const queryKey = ['approval-report-draft', journalId];
+export function ReportDraft({ journalId, reportId }: { journalId: string | null; reportId: string }) {
+  const endpoint = '/api/approval/reports/' + encodeURIComponent(journalId ?? reportId) + (journalId ? '' : '?summary=1');
+  const queryKey = ['approval-report-draft', journalId ?? reportId];
   const client = useQueryClient();
   const query = useQuery({
     queryKey,

@@ -1,4 +1,4 @@
-import { reportPermission, reportTeacherScope } from '../scope';
+import { reportPermission, reportTeacherScope, reportSummaryScope } from '../scope';
 import { after } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { apiError, apiSuccess } from '@/lib/api-response';
@@ -23,6 +23,7 @@ type Draft = {
 
 async function withDraft(
   context: Context,
+  summary: boolean,
   action: (draft: Draft, tx: Tx) => Promise<Response>,
   writePermission?: 'manage' | 'send',
 ) {
@@ -40,15 +41,17 @@ async function withDraft(
       return apiError('FORBIDDEN', 'You do not have permission to access this report action.');
     }
 
-    const [journal] = await tx.execute<{ id: string }>(sql`
-      select j.id from public.learning_sessions j
-      join public.teachers t on t.id = j.teacher_id
-      join public.users u on u.auth_user_id = ${userId} and u.status = 'Aktif'
-      where j.id = ${id} and j.kind = 'journal'
-        and ${reportTeacherScope}
-      ${lock ? sql`for update of j` : sql.empty()}
-    `);
-    if (!journal) return apiError('NOT_FOUND', 'Evaluation not found.');
+    if (!summary) {
+      const [journal] = await tx.execute<{ id: string }>(sql`
+        select j.id from public.learning_sessions j
+        join public.teachers t on t.id = j.teacher_id
+        join public.users u on u.auth_user_id = ${userId} and u.status = 'Aktif'
+        where j.id = ${id} and j.kind = 'journal'
+          and ${reportTeacherScope}
+        ${lock ? sql`for update of j` : sql.empty()}
+      `);
+      if (!journal) return apiError('NOT_FOUND', 'Evaluation not found.');
+    }
 
     const [draft] = await tx.execute<Draft>(sql`
       select r.id, r.draft_state as state, r.draft_error, r.final_text, r.ai_draft_text,
@@ -61,11 +64,14 @@ async function withDraft(
           from public.learning_report_deliveries d where d.report_id = r.id
           order by d.created_at desc limit 10
         ) history), '[]'::jsonb) as deliveries
-      from public.learning_reports r join public.learning_sessions j on j.id = r.session_log_id
-      join public.students s on s.id = j.student_id left join public.parents p on p.id = s.parent_id
+      from public.learning_reports r
+      join public.students s on s.id = r.student_id left join public.parents p on p.id = s.parent_id
       join public.users u on u.auth_user_id = ${userId} and u.status = 'Aktif'
-      where j.id = ${id} and j.approval_status = 'Valid' and r.status = 'draft'
-        and r.draft_state <> 'stale' and r.source_fingerprint = public.learning_report_source(j)
+      where r.status = 'draft' and r.draft_state <> 'stale'
+        and public.learning_report_has_current_source(r)
+        and ${summary
+          ? sql`r.id = ${id} and r.report_type = 'summary' and ${reportSummaryScope}`
+          : sql`r.session_log_id = ${id} and r.report_type = 'session'`}
       order by r.version desc limit 1 ${lock ? sql`for update of r` : sql.empty()}
     `);
     if (!draft) return lock ? apiError('NOT_FOUND', 'No approved draft is available.') : apiSuccess(null);
@@ -77,11 +83,12 @@ async function withDraft(
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDatabase>['transaction']>[0]>[0];
 
-export function GET(_request: Request, context: Context) {
-  return withDraft(context, async (draft) => {
+export function GET(request: Request, context: Context) {
+  const summary = new URL(request.url).searchParams.get('summary') === '1';
+  return withDraft(context, summary, async (draft) => {
     if (draft.can_manage && (draft.state === 'queued' || draft.state === 'running')) {
       const { id } = await context.params;
-      after(() => runReportDraftsSafely(id));
+      after(() => summary ? runReportDraftsSafely(undefined, id) : runReportDraftsSafely(id));
     }
     return apiSuccess({
       id: draft.id, state: draft.state, draft_error: draft.draft_error, final_text: draft.final_text,
@@ -101,8 +108,9 @@ export async function PATCH(request: Request, context: Context) {
   const input = await request.json().catch(() => null);
   if (!input || !['edit', 'generate', 'send'].includes(input.action)) return apiError('VALIDATION_ERROR', 'Invalid draft action.');
 
+  const summary = new URL(request.url).searchParams.get('summary') === '1';
   let dispatchId: string | null = null;
-  const response = await withDraft(context, async (draft, tx) => {
+  const response = await withDraft(context, summary, async (draft, tx) => {
     if (input.draftId !== draft.id || input.updatedAt !== draft.updated_at ||
         input.parentId !== draft.parent_id || input.parentPhone !== draft.parent_phone) {
       return apiError('CONFLICT', 'The draft or recipient changed. Review the latest details.');
@@ -143,7 +151,7 @@ export async function PATCH(request: Request, context: Context) {
   });
   if (response.ok && input.action === 'generate') {
     const { id } = await context.params;
-    after(() => runReportDraftsSafely(id));
+    after(() => summary ? runReportDraftsSafely(undefined, id) : runReportDraftsSafely(id));
   }
   return response;
 }
