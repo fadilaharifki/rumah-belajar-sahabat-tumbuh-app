@@ -111,19 +111,21 @@ async function generate(job: Omit<DraftJob, 'id' | 'attempt_id'>, base: string, 
   if (useJournalText) {
     sections = ['Kegiatan\n' + source.kegiatan, 'Perkembangan\n' + source.hasil];
   }
-  // Preserve names already present in the journal, including names that contain "Siswa".
-  const escapedName = job.name.trim().split(/\s+/).map((part) =>
+  const storedName = job.name.trim();
+  const reportName = storedName.replace(/^siswa\s+/i, '');
+  const escapedName = storedName.split(/\s+/).map((part) =>
     part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
   ).join('\\s+');
+  const genericReference = '\\bsiswa(?:\\s+(?:tersebut|ini))?\\b';
   const studentReference = new RegExp(
-    escapedName ? `(${escapedName})|\\bsiswa(?:\\s+(?:tersebut|ini))?\\b` : '\\bsiswa\\b',
+    escapedName ? `(?<![\\p{L}\\p{N}])${escapedName}(?![\\p{L}\\p{N}])|${genericReference}` : genericReference,
     'giu',
   );
   sections = sections.map((section) =>
-    section.replace(studentReference, (reference, existingName) => existingName || job.name || reference),
+    section.replace(studentReference, (reference) => reportName || reference),
   );
   if (useJournalText || (typeof data.saran === 'string' && !data.saran.trim())) {
-    sections.push(`Saran di rumah\nParents bisa mengajak ${job.name} bercerita tentang kegiatan belajarnya hari ini dan menanyakan bagian yang ingin dicoba lagi.`);
+    sections.push(`Saran di rumah\nParents bisa mengajak ${reportName} bercerita tentang kegiatan belajarnya hari ini dan menanyakan bagian yang ingin dicoba lagi.`);
   }
   const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' })
     .format(new Date(job.session_date));
@@ -131,10 +133,10 @@ async function generate(job: Omit<DraftJob, 'id' | 'attempt_id'>, base: string, 
     '_Pesan otomatis dari Sahabat Tumbuh_',
     'Halo, Parents!',
     job.summary_sessions?.length
-      ? `Berikut rangkuman belajar ${job.name} untuk pertemuan ${job.summary_sessions.map((number) => 'ke-' + number).join(', ')}.`
-      : `Berikut laporan pertemuan ke-${job.session_number} ${job.name} pada ${date}.`,
+      ? `Berikut rangkuman belajar ${reportName} untuk pertemuan ${job.summary_sessions.map((number) => 'ke-' + number).join(', ')}.`
+      : `Berikut laporan pertemuan ke-${job.session_number} ${reportName} pada ${date}.`,
     ...sections,
-    `Terima kasih, Parents, sudah mendampingi proses belajar ${job.name}.`,
+    `Terima kasih, Parents, sudah mendampingi proses belajar ${reportName}.`,
     'Salam hangat,\nTim Sahabat Tumbuh',
   ].join('\n\n');
   return { text, eligible: canSendAutomatically && (usesJournalExcerpts || useJournalText) };
